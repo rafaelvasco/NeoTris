@@ -2,6 +2,8 @@
 
 A neon Tetris for the browser with modern rules, played with a keyboard or a gamepad. Built with plain JavaScript and HTML5 APIs, with no runtime dependencies.
 
+**[Play it online](https://rafaelvasco.github.io/NeoTris/)**
+
 ![NeoTris gameplay](docs/screenshot.png)
 
 ## Features
