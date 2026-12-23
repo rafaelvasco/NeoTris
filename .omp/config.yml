@@ -1,0 +1,6 @@
+# omp settings for this project; they override ~/.omp/agent/config.yml.
+
+# Remembers decisions the user makes in prompts and gives them to later sessions.
+# Stored under ~/.omp, never in the repository. AGENTS.md wins when they disagree.
+memory:
+  backend: sharpshooter

@@ -1,0 +1,4 @@
+- Vite stays the only package. Never add a library, not even a dev one, for rendering, input, audio, game logic, tests or linting; use HTML5 APIs and plain JavaScript.
+- `src/engine/` never touches the DOM, audio, rendering or storage, and `game.js` imports only `pieces.js`.
+- A push to `main` publishes the live site. Commit and push only when the user asks.
+- A rule or input change needs a test in `tests/`. A visual or audio change needs a check in a real browser.
