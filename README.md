@@ -44,3 +44,7 @@ Then open the URL Vite prints.
 | `npm run build` | Build for production into `dist` |
 | `npm run preview` | Serve the production build locally |
 | `npm test` | Run the game rules and input tests |
+
+## License
+
+[MIT](LICENSE)
