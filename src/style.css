@@ -19,6 +19,15 @@ body {
   background: #05060f;
 }
 
+/* An installed app on iOS starts one status bar too short and leaves a dead band at the
+   bottom. It grows to the full screen only when the root is as tall as the screen. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+  }
+}
+
 canvas {
   position: fixed;
   inset: 0;

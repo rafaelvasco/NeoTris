@@ -12,6 +12,7 @@ A neon Tetris for the browser with modern rules, played with a keyboard, a gamep
 - T-spins, back-to-back, combo and perfect clear scoring
 - Endless marathon with a selectable starting level from 1 to 15
 - Keyboard, gamepad and touch support, with layouts for phones and tablets in portrait and landscape
+- Installable to the home screen, where it runs without the browser's bars
 - Sound effects and an original music track, both synthesized with Web Audio
 - Best score and settings saved in the browser
 
@@ -30,6 +31,13 @@ A neon Tetris for the browser with modern rules, played with a keyboard, a gamep
 On a touch screen every action also has an on-screen button. The buttons appear when you touch the screen and disappear when you use a keyboard or gamepad. Menu entries are tapped directly; tap left or right of the level number to change it.
 
 In menus, `W` / `S` or the D-Pad selects, `A` / `D` or D-Pad left / right changes a value, and `L` or A / ✕ confirms.
+
+## Installing it on a phone
+
+- **iPhone or iPad:** open the game in Safari, tap Share, then Add to Home Screen. iOS keeps the clock and battery visible.
+- **Android:** open the game in Chrome, open the menu, then tap Add to Home screen or Install app.
+
+The installed game still needs an internet connection to start. On iOS it keeps its own best score and settings, separate from Safari.
 
 ## Running it
 

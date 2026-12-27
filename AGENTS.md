@@ -37,6 +37,7 @@ For anything visible or interactive, use the `play-test` skill in `.omp/skills/p
 | `src/effects.js` | Particles, trails, shake, popups |
 | `src/audio.js` | Synthesized sound effects and the music sequencer |
 | `src/storage.js` | Settings and best score, localStorage key `neotris` |
+|`public/`|Web app manifest and icons, copied to the site root as they are|
 | `src/scenes/` | `menu.js` and `play.js`, each with `enter`, `exit`, `update`, `render` |
 
 Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `scene.render()`. The play scene calls `game.step()` in slices of at most 1/120 s, then turns `game.drainEvents()` into sound and effects. The engine never calls outward; a new gameplay reaction is a new event handled in `PlayScene.handleEvents`.
@@ -53,6 +54,7 @@ Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `sc
 - Menu row spacing is the same for every device: the first touch changes `lastDevice`, and rows that moved then would shift under the finger.
 - Drawing uses one virtual space with the board always at the same place. Landscape windows show a 1280x720 frame of it, portrait ones a 540x880 frame around the board; `view.bounds` is the visible part without notches. Pieces are clipped to the board; particles may leave it on purpose.
 - The build uses `--base=./` because the site is served from `/NeoTris/`. Absolute asset URLs break it.
+- Installed on iOS, the page starts one status bar too short until the root is `100vh` tall (WebKit bug 237961); the `display-mode` rule in `src/style.css` handles it. Both modes are listed because iOS reports `fullscreen` for some apps that asked for `standalone`.
 - `window.neotris` (the `app` object) exists only on the dev server.
 
 ## Decisions made by the user
@@ -70,11 +72,15 @@ Changing a binding also means updating the menu legend in `src/scenes/menu.js`, 
 
 Every push to `main` runs `.github/workflows/deploy.yml`: tests, build, then publish to GitHub Pages in about two minutes. A failing test blocks the release. Follow it with `gh run watch`, then check the live page. Commit messages follow `feat:`, `fix:`, `docs:`, `ci:`.
 
+`public/icon-*.png` are rendered from `docs/icon.svg` in a browser canvas at 180, 192 and 512 pixels, without rounded corners: phones cut their own shape.
+
 `docs/screenshot.png` is the README image; replace it when the look of the game changes noticeably.
 
 ## Known limits
 
-- Automated checks run in Chromium only. The user has played by touch on an iPhone; Android, tablets, desktop Safari and Firefox are untested.
+- The installed app has no service worker, so it needs a connection to start.
+- iOS always shows its status bar, even with `"display": "fullscreen"`. It reads the icon, name and status bar style only when the app is added, so changes need the icon removed and added again.
+- Automated checks run in Chromium only. The user has played by touch on an iPhone, in Safari and installed to the home screen, where the page fills the screen; Android, tablets, desktop Safari and Firefox are untested.
 - "No sound on the iPhone" was silent mode, which mutes Web Audio while the context still reports `running`. Setting `navigator.audioSession.type = 'playback'` would play through it, but also stop the user's own music.
 - Browsers may keep audio blocked until a key press or click; a gamepad press alone may not unlock it. The menu then shows a hint.
 - "Gamepad does not work on the live site" was once a stuck Chrome, fixed by restarting the browser. Check that `navigator.getGamepads()` lists the pad before looking for a bug here.

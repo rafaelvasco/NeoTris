@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Source of public/icon-*.png. Edge to edge, with the piece inside the central circle that
+       Android keeps when it cuts the icon to its own shape. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#070918"/>
+      <stop offset="1" stop-color="#2a1160"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".42"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000014" stop-opacity=".4"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+    <g id="block">
+      <rect x="4" y="4" width="96" height="96" rx="16" fill="#22e6ff"/>
+      <rect x="4" y="4" width="96" height="96" rx="16" fill="url(#shade)"/>
+      <rect x="11" y="11" width="82" height="82" rx="11" fill="none" stroke="#fff" stroke-opacity=".65" stroke-width="5"/>
+    </g>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <path d="M100 0V512M204 0V512M308 0V512M412 0V512M0 48H512M0 152H512M0 256H512M0 360H512M0 464H512"
+    stroke="#8296ff" stroke-opacity=".13" stroke-width="3"/>
+  <path d="M204 152H308V256H412V360H100V256H204Z" fill="#22e6ff" opacity=".75" filter="url(#glow)"/>
+  <use href="#block" x="204" y="152"/>
+  <use href="#block" x="100" y="256"/>
+  <use href="#block" x="204" y="256"/>
+  <use href="#block" x="308" y="256"/>
+</svg>
