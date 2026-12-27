@@ -1,3 +1,5 @@
+import { Touch } from './touch.js';
+
 const KEYS = {
   KeyA: ['left'],
   KeyD: ['right'],
@@ -40,11 +42,12 @@ const ACTIONS = [
 const noActions = () => Object.fromEntries(ACTIONS.map((action) => [action, false]));
 
 export class Input {
-  constructor(target = window, nav = navigator) {
+  constructor(target = window, nav = navigator, project = (x, y) => ({ x, y })) {
     this.nav = nav;
     this.held = noActions();
     this.pressed = noActions();
-    this.lastDevice = 'keyboard';
+    this.lastDevice = 'keyboard'; // or 'gamepad', 'touch'
+    this.touch = new Touch(target, project);
     this.gamepadPressed = false; // any mapped gamepad control went down this poll
 
     this.keysDown = new Set();
@@ -71,6 +74,7 @@ export class Input {
   clear() {
     this.keysDown.clear();
     this.latched.clear();
+    this.touch.clear();
     for (const action of ACTIONS) this.held[action] = this.pressed[action] = false;
   }
 
@@ -83,6 +87,7 @@ export class Input {
     for (const code of this.keysDown) {
       for (const action of KEYS[code]) this.held[action] = true;
     }
+    if (this.touch.poll(this.held, this.pressed)) this.lastDevice = 'touch';
     this.pollGamepads();
   }
 

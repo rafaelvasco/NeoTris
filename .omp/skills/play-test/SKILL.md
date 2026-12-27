@@ -1,6 +1,6 @@
 ---
 name: play-test
-description: Drive NeoTris in a real browser to verify gameplay, rendering, menus, keyboard or gamepad input and audio state, or to take a new README screenshot. Use after any visual, scene, input or audio change.
+description: Drive NeoTris in a real browser to verify gameplay, rendering, menus, keyboard, gamepad or touch input and audio state, or to take a new README screenshot. Use after any visual, scene, input or audio change.
 ---
 
 # Play-testing NeoTris
@@ -21,7 +21,7 @@ It also hides physical controllers from the page: a controller the user is playi
 
 | Call | Does |
 |---|---|
-| `openGame({ url, width, height, keepSettings })` | Opens the game, 1280x720 by default |
+| `openGame({ url, width, height, keepSettings, touch })` | Opens the game, 1280x720 by default; `touch: true` emulates a phone |
 | `key(tab, 'j', ms)` | Presses and releases a key; `'Enter'` for start |
 | `startGame(tab)` | Starts from the menu and waits until play begins |
 | `state(tab)` | Scene, phase, piece, hold, score, level, lines, best, audio state |
@@ -29,6 +29,9 @@ It also hides physical controllers from the page: a controller the user is playi
 | `stage(tab, rows, piece)` | Replaces the board and, optionally, the falling piece |
 | `autoplay(tab, pieces)` | A bot plays that many pieces through the real engine |
 | `connectPad(tab)`, `button(tab, n, ms)` | Fakes a standard gamepad and presses a button |
+| `phone(tab, width, height)` | Changes the emulated touch screen, for example to rotate it |
+| `thumb(tab, 'hardDrop', ms)` | Touches an on-screen button, named as in `src/controls.js` |
+| `finger(tab, [[x, y], ...], ms)` | Drags a finger along virtual points, `ms` per leg; one point is a tap |
 
 `stage` takes the bottom rows as 10-character strings, top to bottom: digits are piece ids (I=1 O=2 T=3 S=4 Z=5 J=6 L=7), `.` is empty.
 
@@ -47,12 +50,13 @@ Gamepad buttons: 0 rotate right and confirm, 2 rotate left, 4 hold, 5 hard drop,
 
 - `await tab.errors()` is empty.
 - The states the change touches: menu, READY, playing, paused, clearing, game over. The game-over panel appears 900 ms after the last piece.
-- Layout changes: 800x600 and 1920x1080 as well, with `await tab.emulate({ viewport: { width, height } })`.
+- Layout changes: 800x600 and 1920x1080 as well, with `await tab.emulate({ viewport: { width, height } })`; for touch 390x664, 375x548, 750x342 and 820x1180.
 - Audio: `state(tab).audio` is `running` after a key press. Nobody can hear it from here, so say that the sound itself was not checked.
 
 ## Limits
 
 - The helpers need `window.neotris`, which only the dev server provides. On the live site only `key`, `connectPad`, `button` and screenshots work; open it with `browser.open`.
+- Emulated touch runs in Chromium: it says nothing about iOS Safari, notches or how the controls feel in the hand.
 - A simulated pad proves the game's handling, not the user's controller or browser. Ask the user to press a real button for that.
 - `stage` sets the piece directly, so the engine's lock and lowest-row tracking still belongs to the previous piece until it moves. Test lock timing in `tests/game.test.js` instead.
 

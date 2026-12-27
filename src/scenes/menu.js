@@ -1,14 +1,17 @@
 import { COLORS } from '../engine/pieces.js';
 import { MAX_LEVEL, MIN_LEVEL, save } from '../storage.js';
 import {
-  CYAN, DIM, HEIGHT, MAGENTA, WIDTH, drawItems, drawPanel, drawText, formatNumber,
+  CENTER_X, CYAN, DIM, HEIGHT, MAGENTA, WIDTH,
+  drawItems, drawPanel, drawText, formatNumber, itemAt,
 } from '../render.js';
 
 const TITLE = 'NEOTRIS';
 const START = 0, LEVEL = 1, MUSIC = 2, SOUND = 3;
 const ITEM_COUNT = 4;
+const ITEMS = { x: CENTER_X, y: 316, gap: 74, size: 28 }; // rows tall enough for a finger
 
 const LEGEND_Y = 290;
+const PORTRAIT_LEGEND_Y = 592;
 const LEGEND_W = 330;
 const LEGEND_ROW = 32;
 const KEYBOARD_LEGEND = [
@@ -30,6 +33,25 @@ const GAMEPAD_LEGEND = [
   ['Start / Pause', 'Start'],
 ];
 
+const TOUCH_LEGEND = [
+  ['Move', 'Drag sideways'],
+  ['Soft drop', 'Drag down'],
+  ['Hard drop', 'Flick down'],
+  ['Rotate right', 'Tap'],
+  ['Rotate left', 'Button'],
+  ['Hold', 'Swipe up'],
+  ['Pause', 'Button'],
+];
+const LEGENDS = {
+  keyboard: ['KEYBOARD', CYAN, KEYBOARD_LEGEND],
+  gamepad: ['GAMEPAD', MAGENTA, GAMEPAD_LEGEND],
+  touch: ['TOUCH THE BOARD', CYAN, TOUCH_LEGEND],
+};
+const PROMPTS = {
+  keyboard: 'W / S  select      A / D  change      L  confirm      Enter  play',
+  gamepad: 'D-Pad  select / change      A / ✕  confirm      Start  play',
+};
+
 export class MenuScene {
   constructor(app) {
     this.app = app;
@@ -50,13 +72,21 @@ export class MenuScene {
 
   exit() {}
 
-  update(dt, { pressed }) {
+  update(dt, { pressed, touch }) {
+    const { top, bottom } = this.app.view.bounds;
     for (const drifter of this.drifters) {
       drifter.y += drifter.speed * dt;
-      if (drifter.y > HEIGHT + 60) drifter.y = -200;
+      if (drifter.y > bottom + 60) drifter.y = top - 200;
     }
 
     if (pressed.start) return this.start();
+    const tapped = itemAt(touch.tap, ITEM_COUNT, ITEMS);
+    if (tapped >= 0) {
+      this.selected = tapped;
+      if (tapped === START) return this.start();
+      // The level has an arrow on each side; the other entries only flip.
+      return this.change(tapped === LEVEL && touch.tap.x < ITEMS.x ? -1 : 1);
+    }
     const move = (pressed.down ? 1 : 0) - (pressed.up ? 1 : 0);
     if (move) {
       this.selected = (this.selected + move + ITEM_COUNT) % ITEM_COUNT;
@@ -98,53 +128,64 @@ export class MenuScene {
     for (const { id, rot, x, y, size } of this.drifters) view.drawPiece(id, rot, x, y, size);
     ctx.globalAlpha = 1;
 
-    view.layer('menu', 0, 0, WIDTH, HEIGHT, drawStatic);
+    const { bounds: { left, top, right, bottom }, portrait } = view;
+    const device = input.lastDevice;
+    view.layer(`menu ${device}`, left, top, right - left, bottom - top, (layer) => {
+      drawTitle(layer, right - left);
+      if (portrait) {
+        drawLegend(layer, CENTER_X - LEGEND_W / 2, PORTRAIT_LEGEND_Y, LEGENDS[device]);
+      } else {
+        const first = device === 'touch' ? LEGENDS.touch : LEGENDS.keyboard;
+        drawLegend(layer, 70, LEGEND_Y, first);
+        drawLegend(layer, WIDTH - 70 - LEGEND_W, LEGEND_Y, LEGENDS.gamepad);
+      }
+    });
 
-    drawText(ctx, `BEST  ${formatNumber(settings.best)}`, WIDTH / 2, 232, 22, { weight: 700 });
+    drawText(ctx, `BEST  ${formatNumber(settings.best)}`, CENTER_X, 232, 22, { weight: 700 });
     drawItems(ctx, [
       'START',
       `LEVEL  <  ${settings.startLevel}  >`,
       `MUSIC  ${settings.music ? 'ON' : 'OFF'}`,
       `SOUND  ${settings.sfx ? 'ON' : 'OFF'}`,
-    ], this.selected, WIDTH / 2, 330, 56, 28);
+    ], this.selected, ITEMS);
 
-    const gamepad = input.lastDevice === 'gamepad';
-    drawText(
-      ctx,
-      gamepad
-        ? 'D-Pad  select / change      A / ✕  confirm      Start  play'
-        : 'W / S  select      A / D  change      L  confirm      Enter  play',
-      WIDTH / 2, 640, 16, { color: DIM },
-    );
-    if (gamepad && !audio.running) {
-      drawText(ctx, 'PRESS ANY KEY FOR SOUND', WIDTH / 2, 672, 16, { color: MAGENTA, weight: 700 });
+    if (device === 'touch') return;
+    const promptY = portrait ? 892 : 640;
+    drawText(ctx, PROMPTS[device], CENTER_X, promptY, 16, { color: DIM, maxWidth: right - left - 20 });
+    if (device === 'gamepad' && !audio.running) {
+      drawText(ctx, 'PRESS ANY KEY FOR SOUND', CENTER_X, promptY + 24, 16, {
+        color: MAGENTA, weight: 700,
+      });
     }
   }
 }
 
-function drawStatic(ctx) {
-  const size = 118;
-  const gap = 10;
+function drawTitle(ctx, room) {
+  let size = 118;
+  let gap = 10;
   drawText(ctx, '', 0, 0, size, { weight: 800 }); // selects the font for measuring
-  const widths = [...TITLE].map((letter) => ctx.measureText(letter).width);
-  let x = (WIDTH - widths.reduce((sum, w) => sum + w, gap * (TITLE.length - 1))) / 2;
+  let widths = [...TITLE].map((letter) => ctx.measureText(letter).width);
+  let total = widths.reduce((sum, w) => sum + w, gap * (TITLE.length - 1));
+  const fit = Math.min(1, (room - 40) / total);
+  size *= fit;
+  gap *= fit;
+  total *= fit;
+  widths = widths.map((w) => w * fit);
+  let x = CENTER_X - total / 2;
   [...TITLE].forEach((letter, i) => {
     const center = x + widths[i] / 2;
     drawText(ctx, letter, center, 130, size, { color: COLORS[i + 1], weight: 800, glow: 34 });
     drawText(ctx, letter, center, 130, size, { color: 'rgba(255,255,255,0.28)', weight: 800 });
     x += widths[i] + gap;
   });
-
-  drawLegend(ctx, 70, 'KEYBOARD', CYAN, KEYBOARD_LEGEND);
-  drawLegend(ctx, WIDTH - 70 - LEGEND_W, 'GAMEPAD', MAGENTA, GAMEPAD_LEGEND);
 }
 
-function drawLegend(ctx, x, title, color, rows) {
-  drawPanel(ctx, x, LEGEND_Y, LEGEND_W, 56 + rows.length * LEGEND_ROW);
-  drawText(ctx, title, x + LEGEND_W / 2, LEGEND_Y + 26, 16, { color, weight: 700 });
+function drawLegend(ctx, x, y, [title, color, rows]) {
+  drawPanel(ctx, x, y, LEGEND_W, 56 + rows.length * LEGEND_ROW);
+  drawText(ctx, title, x + LEGEND_W / 2, y + 26, 16, { color, weight: 700 });
   rows.forEach(([action, control], i) => {
-    const y = LEGEND_Y + 62 + i * LEGEND_ROW;
-    drawText(ctx, action, x + 20, y, 16, { color: DIM, align: 'left' });
-    drawText(ctx, control, x + LEGEND_W - 20, y, 16, { align: 'right' });
+    const rowY = y + 62 + i * LEGEND_ROW;
+    drawText(ctx, action, x + 20, rowY, 16, { color: DIM, align: 'left' });
+    drawText(ctx, control, x + LEGEND_W - 20, rowY, 16, { align: 'right' });
   });
 }

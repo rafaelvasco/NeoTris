@@ -1,11 +1,15 @@
+import { drawButton, drawPressed, layoutButtons } from './controls.js';
 import { COLORS, SHAPES } from './engine/pieces.js';
 import {
   COLS, ROWS, FIRST_VISIBLE_ROW, CLEAR_DELAY, LOCK_DELAY, PREVIEW,
 } from './engine/game.js';
 
-// Everything is drawn in a virtual 1280x720 space, scaled uniformly and centered.
+// Everything is drawn in one virtual space, scaled uniformly. Landscape windows show a
+// 1280x720 frame of it, portrait ones a narrow frame with room for touch buttons below
+// the board. Whatever the window has beyond the frame is in View.bounds.
 export const WIDTH = 1280;
 export const HEIGHT = 720;
+export const CENTER_X = WIDTH / 2;
 export const CELL = 32;
 export const BOARD_X = 480;
 export const BOARD_Y = 64;
@@ -26,9 +30,15 @@ const GRAY = COLORS.length; // extra sprite for the game-over board
 const SPRITE_COLORS = [...COLORS, '#5b6078'];
 const GLOW_PAD = 14;
 
-const LEFT_X = 336;
-const RIGHT_X = 816;
-const PANEL_W = 128;
+const LANDSCAPE = { x: 0, y: 0, w: WIDTH, h: HEIGHT, panelW: 128, panelGap: 16, preview: 24 };
+const PORTRAIT = { x: 370, y: 46, w: 540, h: 880, panelW: 96, panelGap: 10, preview: 20 };
+
+const BUTTON_W = 104; // largest touch button, in CSS pixels
+const BUTTON_H = 84;
+const BUTTON_MARGIN = 8;
+const PAUSE_Y = 508;
+const PAUSE_H = 88;
+
 const HOLD_H = 112;
 const NEXT_H = 432;
 const STATS_Y = 200;
@@ -70,8 +80,8 @@ export function drawPanel(ctx, x, y, w, h) {
   ctx.stroke();
 }
 
-// Vertical menu; the selected entry is bright and bracketed.
-export function drawItems(ctx, items, selected, x, y, gap, size) {
+// Vertical menu at list { x, y, gap, size }; the selected entry is bright and bracketed.
+export function drawItems(ctx, items, selected, { x, y, gap, size }) {
   items.forEach((item, i) => {
     const active = i === selected;
     drawText(ctx, active ? `›  ${item}  ‹` : item, x, y + i * gap, size, {
@@ -80,6 +90,13 @@ export function drawItems(ctx, items, selected, x, y, gap, size) {
       glow: active ? 12 : 0,
     });
   });
+}
+
+// Index of the menu entry at a tapped point, or -1.
+export function itemAt(point, count, { x, y, gap }) {
+  if (!point || Math.abs(point.x - x) > 150) return -1;
+  const i = Math.round((point.y - y) / gap);
+  return i >= 0 && i < count ? i : -1;
 }
 
 export class View {
@@ -91,13 +108,47 @@ export class View {
     this.resize();
   }
 
+  // Called every frame: rotating a phone, collapsing browser bars or moving the window to
+  // another display do not all send a resize event.
+  fit() {
+    const { canvas } = this;
+    if (canvas.clientWidth !== this.cssW || canvas.clientHeight !== this.cssH
+      || devicePixelRatio !== this.dpr) this.resize();
+  }
+
   resize() {
-    this.dpr = devicePixelRatio || 1;
-    const w = this.canvas.width = Math.max(1, Math.round(innerWidth * this.dpr));
-    const h = this.canvas.height = Math.max(1, Math.round(innerHeight * this.dpr));
-    const scale = Math.min(w / WIDTH, h / HEIGHT);
-    this.offsetX = Math.round((w - WIDTH * scale) / 2);
-    this.offsetY = Math.round((h - HEIGHT * scale) / 2);
+    this.dpr = devicePixelRatio;
+    this.cssW = this.canvas.clientWidth;
+    this.cssH = this.canvas.clientHeight;
+    const w = this.canvas.width = Math.max(1, Math.round(this.cssW * this.dpr));
+    const h = this.canvas.height = Math.max(1, Math.round(this.cssH * this.dpr));
+
+    const style = getComputedStyle(document.documentElement);
+    const inset = (side) => (parseFloat(style.getPropertyValue(`--inset-${side}`)) || 0) * this.dpr;
+    const left = inset('left');
+    const top = inset('top');
+    const safeW = Math.max(1, w - left - inset('right'));
+    const safeH = Math.max(1, h - top - inset('bottom'));
+
+    this.portrait = w < h;
+    const frame = this.portrait ? PORTRAIT : LANDSCAPE;
+    const scale = Math.min(safeW / frame.w, safeH / frame.h);
+    this.offsetX = Math.round(left + (safeW - frame.w * scale) / 2 - frame.x * scale);
+    this.offsetY = Math.round(top + (safeH - frame.h * scale) / 2 - frame.y * scale);
+    // The visible part of the virtual space, without notches.
+    this.bounds = {
+      left: (left - this.offsetX) / scale,
+      top: (top - this.offsetY) / scale,
+      right: (left + safeW - this.offsetX) / scale,
+      bottom: (top + safeH - this.offsetY) / scale,
+    };
+    this.side = {
+      w: frame.panelW,
+      left: BOARD_X - frame.panelGap - frame.panelW,
+      right: BOARD_X + BOARD_W + frame.panelGap,
+      preview: frame.preview,
+    };
+    this.buttons = this.placeButtons(scale / this.dpr);
 
     this.sky = this.ctx.createLinearGradient(0, 0, 0, h);
     this.sky.addColorStop(0, '#05060f');
@@ -107,11 +158,36 @@ export class View {
     this.floor.addColorStop(0, 'rgba(140,70,255,0)');
     this.floor.addColorStop(1, 'rgba(140,70,255,0.32)');
 
+    this.layers.clear();
     if (scale === this.scale) return;
     this.scale = scale;
-    this.layers.clear();
     this.glows = SPRITE_COLORS.map((color) => color && this.sprite(color, drawGlow));
     this.bodies = SPRITE_COLORS.map((color) => color && this.sprite(color, drawBody));
+  }
+
+  // cssScale: CSS pixels per virtual pixel.
+  placeButtons(cssScale) {
+    const { bounds, portrait, side } = this;
+    const left = bounds.left + BUTTON_MARGIN;
+    const right = bounds.right - BUTTON_MARGIN;
+    const bottom = bounds.bottom - BUTTON_MARGIN;
+    const roomX = (portrait ? CENTER_X : side.left - BUTTON_MARGIN) - left;
+    const roomY = bottom - (portrait ? BOARD_Y + BOARD_H + BUTTON_MARGIN : bounds.top);
+    return layoutButtons({
+      left,
+      right,
+      bottom,
+      keyW: Math.min(roomX / 2, BUTTON_W / cssScale),
+      keyH: Math.min(roomY / 2, BUTTON_H / cssScale),
+      pause: { x: side.right, y: PAUSE_Y, w: side.w, h: PAUSE_H },
+    });
+  }
+
+  toVirtual(clientX, clientY) {
+    return {
+      x: (clientX * this.dpr - this.offsetX) / this.scale,
+      y: (clientY * this.dpr - this.offsetY) / this.scale,
+    };
   }
 
   // Offscreen canvas whose virtual (x, y) is its top-left corner.
@@ -131,7 +207,7 @@ export class View {
     return canvas;
   }
 
-  // Draws static content from a cache that lasts until the scale changes.
+  // Draws static content from a cache that lasts until the window changes.
   layer(key, x, y, w, h, draw) {
     let layer = this.layers.get(key);
     if (!layer) {
@@ -267,24 +343,37 @@ export class View {
   }
 
   drawSidePanels(game, best, showPieces) {
-    const { ctx } = this;
-    this.layer('panels', LEFT_X - 2, BOARD_Y - 2, RIGHT_X + PANEL_W - LEFT_X + 4, BOARD_H, drawPanels);
+    const { ctx, side } = this;
+    const leftX = side.left + side.w / 2;
+    const rightX = side.right + side.w / 2;
+    this.layer(
+      'panels', side.left - 2, BOARD_Y - 2, side.right + side.w - side.left + 4, BOARD_H,
+      (layer) => drawPanels(layer, side),
+    );
 
     const values = [game.score, best, game.level, game.lines];
     values.forEach((value, i) => {
-      drawText(ctx, formatNumber(value), LEFT_X + PANEL_W / 2, STATS_Y + i * STAT_H + 42, 24, {
-        weight: 700, maxWidth: PANEL_W - 16,
+      drawText(ctx, formatNumber(value), leftX, STATS_Y + i * STAT_H + 42, 24, {
+        weight: 700, maxWidth: side.w - 16,
       });
     });
 
     if (!showPieces) return;
     if (game.hold) {
       ctx.globalAlpha = game.holdUsed ? 0.35 : 1;
-      this.drawPreview(game.hold, LEFT_X + PANEL_W / 2, BOARD_Y + 68, 24);
+      this.drawPreview(game.hold, leftX, BOARD_Y + 68, side.preview);
       ctx.globalAlpha = 1;
     }
     for (let i = 0; i < PREVIEW; i++) {
-      this.drawPreview(game.queue[i], RIGHT_X + PANEL_W / 2, BOARD_Y + 74 + i * 78, 24);
+      this.drawPreview(game.queue[i], rightX, BOARD_Y + 74 + i * 78, side.preview);
+    }
+  }
+
+  drawButtons(touch) {
+    for (const button of this.buttons) {
+      const { icon, x, y, w, h } = button;
+      this.layer(`button ${icon}`, x, y, w, h, (layer) => drawButton(layer, button));
+      if (touch.isDown(button)) drawPressed(this.ctx, button);
     }
   }
 
@@ -354,15 +443,15 @@ function drawFrame(ctx, scale) {
   }
 }
 
-function drawPanels(ctx) {
-  const label = (str, x, y) => drawText(ctx, str, x + PANEL_W / 2, y, 13, { color: DIM, weight: 700 });
-  drawPanel(ctx, LEFT_X, BOARD_Y, PANEL_W, HOLD_H);
-  label('HOLD', LEFT_X, BOARD_Y + 18);
-  drawPanel(ctx, RIGHT_X, BOARD_Y, PANEL_W, NEXT_H);
-  label('NEXT', RIGHT_X, BOARD_Y + 18);
+function drawPanels(ctx, { left, right, w }) {
+  const label = (str, x, y) => drawText(ctx, str, x + w / 2, y, 13, { color: DIM, weight: 700 });
+  drawPanel(ctx, left, BOARD_Y, w, HOLD_H);
+  label('HOLD', left, BOARD_Y + 18);
+  drawPanel(ctx, right, BOARD_Y, w, NEXT_H);
+  label('NEXT', right, BOARD_Y + 18);
   STATS.forEach((name, i) => {
     const y = STATS_Y + i * STAT_H;
-    drawPanel(ctx, LEFT_X, y, PANEL_W, STAT_H - 12);
-    label(name, LEFT_X, y + 17);
+    drawPanel(ctx, left, y, w, STAT_H - 12);
+    label(name, left, y + 17);
   });
 }

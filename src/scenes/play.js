@@ -1,8 +1,10 @@
 import { FIRST_VISIBLE_ROW, Game, ROWS } from '../engine/game.js';
 import { Effects } from '../effects.js';
 import { save } from '../storage.js';
+import { NO_BUTTONS } from '../touch.js';
 import {
-  BOARD_W, BOARD_X, CYAN, DIM, MAGENTA, drawItems, drawText, formatNumber,
+  BOARD_H, BOARD_W, BOARD_X, BOARD_Y, CELL, CENTER_X, CYAN, DIM, MAGENTA,
+  drawItems, drawText, formatNumber, itemAt,
 } from '../render.js';
 
 const MAX_SLICE = 1000 / 120;
@@ -10,10 +12,13 @@ const READY_MS = 800;
 const GRAY_MS = 900;
 const VISIBLE_ROWS = ROWS - FIRST_VISIBLE_ROW;
 const NOTHING_PRESSED = {};
-const CENTER_X = BOARD_X + BOARD_W / 2;
+const GESTURE_AREA = { x: BOARD_X, y: BOARD_Y, w: BOARD_W, h: BOARD_H, cell: CELL };
 
+// Rows are tall enough for a finger.
 const PAUSE_ITEMS = ['RESUME', 'RESTART', 'MAIN MENU'];
+const PAUSE_LIST = { x: CENTER_X, y: 330, gap: 80, size: 25 };
 const OVER_ITEMS = ['RETRY', 'MAIN MENU'];
+const OVER_LIST = { x: CENTER_X, y: 462, gap: 76, size: 25 };
 const CLEAR_NAMES = [null, 'SINGLE', 'DOUBLE', 'TRIPLE', 'TETRIS'];
 const TSPIN_NAMES = { mini: 'MINI T-SPIN', full: 'T-SPIN' };
 
@@ -43,6 +48,7 @@ export class PlayScene {
     removeEventListener('blur', this.autoPause);
     document.removeEventListener('visibilitychange', this.onVisibility);
     removeEventListener('gamepaddisconnected', this.onGamepadLost);
+    this.app.input.touch.use(NO_BUTTONS, null);
     this.app.audio.stopMusic();
   }
 
@@ -67,17 +73,27 @@ export class PlayScene {
   }
 
   update(dt, input) {
-    const { pressed } = input;
+    this.advanceState(dt, input);
+    const { state } = this;
+    const { touch } = input;
+    const active = input.lastDevice === 'touch' && (state === 'ready' || state === 'playing');
+    if (active) touch.use(this.app.view.buttons, GESTURE_AREA);
+    else touch.use(NO_BUTTONS, null);
+    touch.ready = state === 'playing' && this.game.phase === 'falling';
+  }
+
+  advanceState(dt, input) {
+    const { pressed, touch } = input;
     if (this.state === 'paused') {
       if (pressed.start) return this.choose('RESUME');
-      return this.updateItems(PAUSE_ITEMS, pressed);
+      return this.updateItems(PAUSE_ITEMS, PAUSE_LIST, pressed, touch.tap);
     }
     this.effects.update(dt);
     if (this.state === 'over') {
       this.timer = Math.max(0, this.timer - dt);
       if (this.timer > 0) return;
       if (pressed.start) return this.choose('RETRY');
-      return this.updateItems(OVER_ITEMS, pressed);
+      return this.updateItems(OVER_ITEMS, OVER_LIST, pressed, touch.tap);
     }
     if (pressed.start) return this.pause();
     if (this.state === 'ready') {
@@ -101,7 +117,9 @@ export class PlayScene {
     this.handleEvents(this.game.drainEvents());
   }
 
-  updateItems(items, pressed) {
+  updateItems(items, list, pressed, tap) {
+    const tapped = itemAt(tap, items.length, list);
+    if (tapped >= 0) return this.choose(items[tapped]);
     const move = (pressed.down ? 1 : 0) - (pressed.up ? 1 : 0);
     if (move) {
       this.selected = (this.selected + move + items.length) % items.length;
@@ -181,7 +199,7 @@ export class PlayScene {
   }
 
   render() {
-    const { ctx, settings, view } = this.app;
+    const { ctx, input, settings, view } = this.app;
     const { effects, game, state } = this;
     const paused = state === 'paused';
 
@@ -199,6 +217,7 @@ export class PlayScene {
     }
     ctx.restore();
     view.drawSidePanels(game, Math.max(settings.best, game.score), !paused);
+    if (input.touch.buttons === view.buttons) view.drawButtons(input.touch);
 
     if (state === 'ready') {
       view.dimBoard(0.35);
@@ -214,7 +233,7 @@ export class PlayScene {
     const { ctx, view } = this.app;
     view.dimBoard(0.5);
     drawText(ctx, 'PAUSED', CENTER_X, 230, 48, { color: MAGENTA, weight: 800, glow: 22 });
-    drawItems(ctx, PAUSE_ITEMS, this.selected, CENTER_X, 330, 52, 25);
+    drawItems(ctx, PAUSE_ITEMS, this.selected, PAUSE_LIST);
     this.renderPrompts('resume');
   }
 
@@ -233,12 +252,13 @@ export class PlayScene {
       drawText(ctx, label, x, 354, 15, { color: DIM, weight: 700 });
       drawText(ctx, formatNumber(value), x, 382, 26, { weight: 700 });
     });
-    drawItems(ctx, OVER_ITEMS, this.selected, CENTER_X, 460, 50, 25);
+    drawItems(ctx, OVER_ITEMS, this.selected, OVER_LIST);
     this.renderPrompts('retry');
   }
 
   renderPrompts(startAction) {
     const { ctx, input } = this.app;
+    if (input.lastDevice === 'touch') return; // the entries themselves are tapped
     const [select, confirm, start] = input.lastDevice === 'gamepad'
       ? ['D-Pad', 'A / ✕', 'Start']
       : ['W / S', 'L', 'Enter'];

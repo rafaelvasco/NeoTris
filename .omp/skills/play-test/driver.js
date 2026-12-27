@@ -10,11 +10,12 @@ function inPage(tab, fn, arg = null) {
 }
 
 async function openGame({
-  url = 'http://localhost:5173/', width = 1280, height = 720, keepSettings = false,
+  url = 'http://localhost:5173/', width = 1280, height = 720, keepSettings = false, touch = false,
 } = {}) {
   const tab = await browser.open({
     name: 'neotris', url, app: 'chromium', viewport: { width, height },
   });
+  if (touch) await phone(tab, width, height);
   if (!keepSettings) await inPage(tab, () => localStorage.removeItem('neotris'));
   // The user's controller reaches this browser too, even while they play elsewhere.
   await tab.addInitScript('navigator.getGamepads = () => [];');
@@ -135,6 +136,47 @@ async function autoplay(tab, pieces) {
     scene.effects.clear();
   }, pieces);
   return state(tab);
+}
+
+// Emulates a touch screen of this size in CSS pixels.
+function phone(tab, width, height, deviceScaleFactor = 3) {
+  return tab.emulate({ viewport: { width, height, deviceScaleFactor, isMobile: true, hasTouch: true } });
+}
+
+// Drags one finger along virtual points [x, y], ms for each leg; a single point is a tap.
+async function finger(tab, points, ms = 50) {
+  const path = await inPage(tab, (points) => {
+    const { view } = window.neotris;
+    return points.map(([x, y]) => [
+      (x * view.scale + view.offsetX) / view.dpr, (y * view.scale + view.offsetY) / view.dpr,
+    ]);
+  }, points);
+  await tab.run(async ({ page }, path, ms) => {
+    const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
+    const { touchscreen } = page;
+    await touchscreen.touchStart(...path[0]);
+    if (path.length === 1) await pause(ms);
+    for (let leg = 1; leg < path.length; leg++) {
+      const [[x0, y0], [x1, y1]] = [path[leg - 1], path[leg]];
+      const start = performance.now();
+      for (let k = 0; k < 1;) {
+        await pause(8);
+        k = Math.min(1, (performance.now() - start) / ms);
+        await touchscreen.touchMove(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k);
+      }
+    }
+    await touchscreen.touchEnd();
+  }, { args: [path, ms] });
+  await sleep(50);
+}
+
+// Touches an on-screen button: left, right, softDrop, hardDrop, rotateCW, rotateCCW, hold, pause.
+async function thumb(tab, icon, ms = 50) {
+  const point = await inPage(tab, (icon) => {
+    const { x, y, w, h } = window.neotris.view.buttons.find((button) => button.icon === icon);
+    return [x + w / 2, y + h / 2];
+  }, icon);
+  await finger(tab, [point], ms);
 }
 
 function connectPad(tab) {

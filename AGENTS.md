@@ -30,7 +30,9 @@ For anything visible or interactive, use the `play-test` skill in `.omp/skills/p
 | `src/main.js` | Boot, frame loop, scene switching, audio unlock |
 | `src/engine/pieces.js` | Piece ids, colors, shapes, SRS kick tables |
 | `src/engine/game.js` | All rules and timing constants: gravity, lock, hold, T-spins, scoring |
-| `src/input.js` | Keyboard and gamepad bindings, turned into `held` and `pressed` actions |
+|`src/input.js`|Keyboard and gamepad bindings, turned into `held` and `pressed` actions; merges in touch|
+|`src/touch.js`|Pointer events: on-screen buttons, board gestures, menu taps|
+|`src/controls.js`|Placement and drawing of the on-screen buttons|
 | `src/render.js` | View scaling, cached sprites and layers, board and panel drawing |
 | `src/effects.js` | Particles, trails, shake, popups |
 | `src/audio.js` | Synthesized sound effects and the music sequencer |
@@ -45,8 +47,11 @@ Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `sc
 - SRS kick tables are written in the published y-up form and flipped once, by `flip()` in `pieces.js`. Never negate them anywhere else.
 - `pressed` goes to the first slice of a frame only; otherwise one press rotates or drops several times.
 - Lock delay, move resets and T-spin detection share `touched`, `resets`, `lowestY`, `lastWasRotation` and `lastKick`. Change any of them only together with a test.
-- `shadowBlur` is too slow per block per frame. Glows are baked into sprites or `view.layer()`, which are rebuilt only when the scale changes.
-- Drawing uses a virtual 1280x720 space. Pieces are clipped to the board; particles may leave it on purpose.
+- `shadowBlur` is too slow per block per frame. Glows are baked into sprites, rebuilt when the scale changes, or `view.layer()`, rebuilt when the window changes.
+- Gesture actions queue up and leave one per poll. They wait while `touch.ready` is false, except hard drops, which are discarded so they cannot hit the next piece.
+- `touch.use()` drops touches in progress when the touchable things change, so call it with the same objects every frame.
+- Menu row spacing is the same for every device: the first touch changes `lastDevice`, and rows that moved then would shift under the finger.
+- Drawing uses one virtual space with the board always at the same place. Landscape windows show a 1280x720 frame of it, portrait ones a 540x880 frame around the board; `view.bounds` is the visible part without notches. Pieces are clipped to the board; particles may leave it on purpose.
 - The build uses `--base=./` because the site is served from `/NeoTris/`. Absolute asset URLs break it.
 - `window.neotris` (the `app` object) exists only on the dev server.
 
@@ -54,11 +59,12 @@ Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `sc
 
 - Keyboard: `A`/`D` move, `S` soft drop, `J` hard drop, `K`/`L` rotate left/right, `W` hold, `Enter` start and pause.
 - Gamepad: D-Pad or left stick to move, D-Pad up or right shoulder to hard drop, West/South to rotate left/right, left shoulder to hold, Start to pause.
+- Touch must work on phones and tablets. The scheme itself was the agent's choice, so it is open to change: buttons for every action plus gestures on the board (drag to move or soft drop, flick down to hard drop, tap to rotate right, swipe up to hold), with the buttons shown only while touch is the last device used.
 - Neon look with glow and particles, sound effects plus an original looping synth track.
 - One mode: endless marathon with a starting level from 1 to 15.
 - Nothing of a piece is drawn above the board frame, so a spawning piece shows only its lower row at first.
 
-Changing a binding also means updating the menu legend in `src/scenes/menu.js`, the controls table in `README.md`, and `tests/input.test.js`.
+Changing a binding also means updating the menu legend in `src/scenes/menu.js`, the controls table in `README.md`, and `tests/input.test.js` or `tests/touch.test.js`.
 
 ## Release
 
@@ -68,8 +74,8 @@ Every push to `main` runs `.github/workflows/deploy.yml`: tests, build, then pub
 
 ## Known limits
 
-- No touch controls: phones cannot play.
-- Only Chromium has been tested, not Safari or Firefox.
+- Automated checks run in Chromium only. The user has played by touch on an iPhone; Android, tablets, desktop Safari and Firefox are untested.
+- "No sound on the iPhone" was silent mode, which mutes Web Audio while the context still reports `running`. Setting `navigator.audioSession.type = 'playback'` would play through it, but also stop the user's own music.
 - Browsers may keep audio blocked until a key press or click; a gamepad press alone may not unlock it. The menu then shows a hint.
 - "Gamepad does not work on the live site" was once a stuck Chrome, fixed by restarting the browser. Check that `navigator.getGamepads()` lists the pad before looking for a bug here.
 

@@ -8,8 +8,11 @@ import { PlayScene } from './scenes/play.js';
 
 const MAX_FRAME_MS = 100;
 
-const view = new View(document.getElementById('game'));
-const input = new Input();
+const canvas = document.getElementById('game');
+const view = new View(canvas);
+const input = new Input(window, navigator, (x, y) => view.toVirtual(x, y));
+// Phones and tablets show the touch buttons before the first touch.
+if (matchMedia('(hover: none) and (pointer: coarse)').matches) input.lastDevice = 'touch';
 const audio = new Audio();
 const settings = load();
 audio.setMusic(settings.music);
@@ -33,14 +36,15 @@ const scenes = { menu: new MenuScene(app), play: new PlayScene(app) };
 const unlock = () => audio.unlock();
 addEventListener('keydown', unlock);
 addEventListener('pointerdown', unlock);
-addEventListener('resize', () => view.resize());
+addEventListener('pointerup', unlock); // a touch counts as a user gesture only when it ends
+// Keeps iOS from showing its text magnifier on a long press.
+canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(Math.max(now - last, 0), MAX_FRAME_MS);
   last = now;
-  // Moving the window to another display can change the ratio without a resize event.
-  if (devicePixelRatio !== view.dpr) view.resize();
+  view.fit();
   input.poll();
   if (input.gamepadPressed) unlock();
   app.scene.update(dt, input);
