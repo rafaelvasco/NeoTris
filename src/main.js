@@ -57,3 +57,5 @@ app.go('menu');
 requestAnimationFrame(frame);
 
 if (import.meta.env.DEV) window.neotris = app;
+// Offline play. Browsers may refuse, as in some private windows; the game then runs online only.
+else navigator.serviceWorker?.register('./sw.js').catch(() => {});

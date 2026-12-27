@@ -14,7 +14,7 @@ Browser Tetris in plain JavaScript on Canvas 2D, Web Audio and the Gamepad API. 
 | Command | Use |
 |---|---|
 | `npm test` | Rules and input tests (`node:test`), under a second |
-| `npm run build` | Production bundle in `dist/` (ignored by git) |
+|`npm run build`|Production bundle and service worker in `dist/` (ignored by git)|
 | `npm run dev` | Dev server, normally http://localhost:5173/ |
 
 There is no linter, type checker or JavaScript language server. The check for a refactor is `npm test` plus `npm run build`; the tests do not import rendering, audio or scenes, so the build is what catches broken imports there.
@@ -38,6 +38,7 @@ For anything visible or interactive, use the `play-test` skill in `.omp/skills/p
 | `src/audio.js` | Synthesized sound effects and the music sequencer |
 | `src/storage.js` | Settings and best score, localStorage key `neotris` |
 |`public/`|Web app manifest and icons, copied to the site root as they are|
+|`src/sw.js`|Service worker for offline play; `tools/build-sw.js` adds the release's page and asset list after the Vite build|
 | `src/scenes/` | `menu.js` and `play.js`, each with `enter`, `exit`, `update`, `render` |
 
 Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `scene.render()`. The play scene calls `game.step()` in slices of at most 1/120 s, then turns `game.drainEvents()` into sound and effects. The engine never calls outward; a new gameplay reaction is a new event handled in `PlayScene.handleEvents`.
@@ -55,7 +56,9 @@ Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `sc
 - Drawing uses one virtual space with the board always at the same place. Landscape windows show a 1280x720 frame of it, portrait ones a 540x880 frame around the board; `view.bounds` is the visible part without notches. Pieces are clipped to the board; particles may leave it on purpose.
 - The build uses `--base=./` because the site is served from `/NeoTris/`. Absolute asset URLs break it.
 - Installed on iOS, the page starts one status bar too short until the root is `100vh` tall (WebKit bug 237961); the `display-mode` rule in `src/style.css` handles it. Both modes are listed because iOS reports `fullscreen` for some apps that asked for `standalone`.
-- `window.neotris` (the `app` object) exists only on the dev server.
+- `window.neotris` (the `app` object) exists only on the dev server. The service worker exists only in the build.
+- The service worker stores the page and `dist/assets/` as one release, and serves nothing else. Anything new the game loads from elsewhere, such as a file in `public/`, needs adding there or it is missing offline.
+- All of the user's GitHub Pages sites share one origin, so caches and localStorage keys need the `neotris` prefix.
 
 ## Decisions made by the user
 
@@ -78,7 +81,6 @@ Every push to `main` runs `.github/workflows/deploy.yml`: tests, build, then pub
 
 ## Known limits
 
-- The installed app has no service worker, so it needs a connection to start.
 - iOS always shows its status bar, even with `"display": "fullscreen"`. It reads the icon, name and status bar style only when the app is added, so changes need the icon removed and added again.
 - Automated checks run in Chromium only. The user has played by touch on an iPhone, in Safari and installed to the home screen, where the page fills the screen; Android, tablets, desktop Safari and Firefox are untested.
 - "No sound on the iPhone" was silent mode, which mutes Web Audio while the context still reports `running`. Setting `navigator.audioSession.type = 'playback'` would play through it, but also stop the user's own music.
