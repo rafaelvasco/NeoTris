@@ -111,6 +111,20 @@ test('keeps quiet between pieces and gives up without a safe play', () => {
   assert.equal(think(full), null);
 });
 
+test('advice for pieces already on the stack, as at top speed, keeps the game alive', () => {
+  const game = new Game({ startLevel: 20, rng: seeded(7) });
+  const advisor = new Advisor();
+  for (let n = 0; n < 120; n++) {
+    game.step(20, { held: {}, pressed: {} });
+    assert.ok(game.grounded());
+    const hint = think(game, advisor);
+    assert.ok(hint);
+    follow(game, hint);
+    if (!hint.hold) game.step(1000, { held: {}, pressed: {} });
+    assert.notEqual(game.phase, 'over');
+  }
+});
+
 test('every hint can be played with moves, rotations and a hard drop, and keeps the game alive', () => {
   for (const messy of [false, true]) {
     const game = newGame(7);

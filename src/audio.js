@@ -6,7 +6,7 @@ const ATTACK = 0.005;
 const TICK_MS = 25;
 const LOOKAHEAD = 0.1;
 
-const C5 = 72, E5 = 76, G5 = 79, C6 = 84, E6 = 88;
+const C5 = 72, E5 = 76, G5 = 79, C6 = 84, E6 = 88, A6 = 93;
 const freq = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
 const minor = (root) => [root, root + 3, root + 7];
@@ -222,6 +222,7 @@ export class Audio {
       case 'rotate': return this.tone(out, 'triangle', 440, t, 0.05, 0.4, { to: 520 });
       case 'spin': return this.tone(out, 'triangle', 520, t, 0.14, 0.6, { to: 1040 });
       case 'hold': return this.tone(out, 'sine', 330, t, 0.09, 0.5, { to: 494 });
+      case 'adviseHold': return arpeggio('triangle', [E6, A6], 0.08, 0.5);
       case 'lock': return this.tone(out, 'sine', 140, t, 0.07, 0.6, { to: 90 });
       case 'hardDrop':
         this.tone(out, 'sine', 160, t, 0.13, 0.9, { to: 45 });

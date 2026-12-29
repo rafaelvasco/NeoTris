@@ -16,7 +16,7 @@ export const MODES = [
   },
   {
     id: 'training', name: 'TRAINING', hint: 'Shows where to drop, or when to hold',
-    rules: { fixedLevel: true }, levels: true, song: 'neon', record: null, advisor: true,
+    rules: {}, levels: true, song: 'neon', record: null, advisor: true,
     panels: ['score', 'level', 'lines'], results: ['score', 'level', 'lines'],
   },
   {

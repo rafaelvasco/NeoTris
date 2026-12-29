@@ -51,6 +51,10 @@ const PAUSE_Y = 508;
 const PAUSE_H = 88;
 
 const HOLD_H = 112;
+const ALERT_Y = BOARD_Y + 146; // below a spawning piece, above the popups of Effects
+const ALERT_H = 72;
+const ALERT_IN_MS = 160;
+const ALERT_FLASH_MS = 280;
 const NEXT_H = 432;
 const STATS_Y = 200;
 const STAT_H = 76;
@@ -325,40 +329,57 @@ export class View {
     ctx.globalAlpha = 1;
   }
 
-  // Marks the advised spot: filled and edged in white, unlike the ghost.
+  // Marks the advised spot: a faint tint of the whole shape. Without edges or separate
+  // cells it reads neither as the ghost nor as landed blocks.
   drawTarget(id, { rot, x, y }) {
     const { ctx, pulse } = this;
     ctx.beginPath();
     for (const [cx, cy] of SHAPES[id][rot]) {
-      ctx.roundRect(cellX(x + cx) + 2, cellY(y + cy) + 2, CELL - 4, CELL - 4, 4);
+      ctx.rect(cellX(x + cx), cellY(y + cy), CELL, CELL);
     }
-    ctx.globalAlpha = 0.25 + 0.25 * pulse;
+    ctx.globalAlpha = 0.24 + 0.06 * pulse;
     ctx.fillStyle = COLORS[id];
     ctx.fill();
-    ctx.globalAlpha = 0.6 + 0.4 * pulse;
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
     ctx.globalAlpha = 1;
   }
 
-  // Advice to hold: a word on the board, to be drawn below the pieces, and a frame on the panel.
-  drawHoldWord() {
+  // Advice to hold: a solid band that snaps in over the stack, so it reads on any pile, and the
+  // lit hold panel. age: ms since the advice appeared.
+  drawHoldAlert(age) {
     const { ctx, pulse } = this;
-    ctx.globalAlpha = 0.5 + 0.5 * pulse;
-    drawText(ctx, 'HOLD', CENTER_X, BOARD_Y + 170, 44, { color: YELLOW, weight: 800 });
-    ctx.globalAlpha = 1;
+    if (age < ALERT_FLASH_MS) {
+      ctx.globalAlpha = 0.4 * (1 - age / ALERT_FLASH_MS);
+      ctx.fillStyle = YELLOW;
+      ctx.fillRect(BOARD_X, BOARD_Y, BOARD_W, BOARD_H);
+      ctx.globalAlpha = 1;
+    }
+    const left = 1 - Math.min(1, age / ALERT_IN_MS); // 1 -> 0
+    const h = ALERT_H * (1 - left ** 3);
+    ctx.fillStyle = '#05060f';
+    ctx.fillRect(BOARD_X, ALERT_Y - h / 2 - 5, BOARD_W, h + 10);
+    ctx.fillStyle = YELLOW;
+    ctx.fillRect(BOARD_X, ALERT_Y - h / 2, BOARD_W, h);
+    ctx.fillStyle = `rgba(255,255,255,${0.4 * pulse})`;
+    ctx.fillRect(BOARD_X, ALERT_Y - h / 2, BOARD_W, h);
+
+    ctx.save();
+    ctx.translate(CENTER_X, ALERT_Y);
+    ctx.scale(1 + 0.8 * left, 1 + 0.8 * left);
+    drawText(ctx, 'HOLD', 0, 7, 60, { color: '#05060f', weight: 800 }); // 7: capitals sit high
+    ctx.restore();
   }
 
   drawHoldFrame() {
     const { ctx, pulse, side } = this;
-    ctx.globalAlpha = 0.5 + 0.5 * pulse;
     ctx.beginPath();
     ctx.roundRect(side.left, BOARD_Y, side.w, HOLD_H, 8);
+    ctx.globalAlpha = 0.12 + 0.16 * pulse;
+    ctx.fillStyle = YELLOW;
+    ctx.fill();
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = YELLOW;
     ctx.lineWidth = 4;
     ctx.stroke();
-    ctx.globalAlpha = 1;
   }
 
   drawActivePiece(game) {
@@ -418,11 +439,12 @@ export class View {
     }
   }
 
-  drawButtons(touch) {
+  // advised: icon of a button to light up, if any.
+  drawButtons(touch, advised) {
     for (const button of this.buttons) {
       const { icon, x, y, w, h } = button;
       this.layer(`button ${icon}`, x, y, w, h, (layer) => drawButton(layer, button));
-      if (touch.isDown(button)) drawPressed(this.ctx, button);
+      if (icon === advised || touch.isDown(button)) drawPressed(this.ctx, button);
     }
   }
 

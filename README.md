@@ -23,7 +23,7 @@ A neon Tetris for the browser with modern rules, played with a keyboard, a gamep
 |---|---|---|
 | Marathon | Score as much as you can until the board fills up | Rises every 10 lines |
 | Zen | None: a full board is cleared and play goes on, to a calmer song | Stays at the chosen level |
-| Training | Follow the marked spot, or hold when the hold panel lights up | Stays at the chosen level |
+| Training | Follow the marked spot, or hold when the yellow HOLD band appears | Rises every 10 lines |
 | Sprint | Clear 40 lines as fast as you can | Level 1 |
 | Ultra | Score as much as you can in two minutes | Level 1 |
 | Dig | Clear 10 rows of garbage as fast as you can | Level 1 |

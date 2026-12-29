@@ -61,6 +61,7 @@ export class PlayScene {
     const startLevel = this.mode.levels ? settings.startLevel : MIN_LEVEL;
     this.game = new Game({ ...this.mode.rules, startLevel });
     this.advisor = this.mode.advisor ? new Advisor() : null;
+    this.holdAge = 0; // ms the advice to hold has been showing
     this.effects.clear();
     audio.setSong(this.mode.song, this.game.level);
     this.newBest = false;
@@ -85,6 +86,11 @@ export class PlayScene {
     const { touch } = input;
     const active = state === 'ready' || state === 'playing';
     if (active) this.advisor?.update(this.game);
+    if (!this.advisor?.hint?.hold) this.holdAge = 0;
+    else if (state === 'playing') {
+      if (!this.holdAge) this.app.audio.play('adviseHold');
+      this.holdAge += dt;
+    }
     if (active && input.lastDevice === 'touch') touch.use(this.app.view.buttons, GESTURE_AREA);
     else touch.use(NO_BUTTONS, null);
     touch.ready = state === 'playing' && this.game.phase === 'falling';
@@ -242,6 +248,8 @@ export class PlayScene {
     const { effects, game, mode, state } = this;
     const paused = state === 'paused';
     const hint = paused || game.phase !== 'falling' ? null : this.advisor?.hint;
+    // Not before play starts, where its entrance would be lost behind READY.
+    const holdNow = hint?.hold && this.holdAge > 0;
 
     ctx.save();
     effects.applyShake(ctx);
@@ -251,8 +259,8 @@ export class PlayScene {
       const gray = lost ? Math.floor((1 - this.timer / GRAY_MS) * VISIBLE_ROWS) : 0;
       ctx.save();
       view.clipToBoard();
-      if (hint?.hold) view.drawHoldWord();
       view.drawStack(game, gray);
+      if (holdNow) view.drawHoldAlert(this.holdAge);
       if (hint && !hint.hold) view.drawTarget(game.current.id, hint);
       if (game.phase === 'falling') view.drawActivePiece(game);
       ctx.restore();
@@ -260,8 +268,8 @@ export class PlayScene {
     }
     ctx.restore();
     view.drawSidePanels(game, mode.panels.map((id) => this.stat(id)), !paused);
-    if (hint?.hold) view.drawHoldFrame();
-    if (input.touch.buttons === view.buttons) view.drawButtons(input.touch);
+    if (holdNow) view.drawHoldFrame();
+    if (input.touch.buttons === view.buttons) view.drawButtons(input.touch, holdNow && 'hold');
 
     if (state === 'ready') {
       view.dimBoard(0.35);
