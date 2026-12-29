@@ -84,7 +84,7 @@ Every push to `main` runs `.github/workflows/deploy.yml`: tests, build, then pub
 
 `public/icon-*.png` are rendered from `docs/icon.svg` in a browser canvas at 180, 192 and 512 pixels, without rounded corners: phones cut their own shape.
 
-`docs/screenshot.png` is the README image; replace it when the look of the game changes noticeably.
+`docs/screenshot.png` (Marathon) and `docs/training.png` are the README images; replace them when the look of the game changes noticeably.
 
 ## Known limits
 

@@ -4,7 +4,7 @@ A neon Tetris for the browser with modern rules, played with a keyboard, a gamep
 
 **[Play it online](https://rafaelvasco.github.io/NeoTris/)**
 
-![NeoTris gameplay](docs/screenshot.png)
+![A back-to-back Tetris in Marathon mode](docs/screenshot.png)
 
 ## Features
 
@@ -31,6 +31,8 @@ A neon Tetris for the browser with modern rules, played with a keyboard, a gamep
 Marathon, Zen and Training start at any level from 1 to 15. Marathon and Ultra keep your best score, Sprint and Dig your best time.
 
 Training looks three pieces ahead and prefers building up to a Tetris. Its advice is a strong play, not always the best possible one: it does not suggest T-spins or sliding pieces under others.
+
+![Training mode: the tinted shape on the left marks the best drop, the outline shows where the piece would land now](docs/training.png)
 
 ## Controls
 

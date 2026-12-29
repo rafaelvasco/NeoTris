@@ -60,12 +60,13 @@ Gamepad buttons: 0 rotate right and confirm, 2 rotate left, 4 hold, 5 hard drop,
 - A simulated pad proves the game's handling, not the user's controller or browser. Ask the user to press a real button for that.
 - `stage` sets the piece directly, so the engine's lock and lowest-row tracking still belongs to the previous piece until it moves. Test lock timing in `tests/game.test.js` instead.
 
-## README screenshot
+## README screenshots
 
-Play until the board looks good, then save it at the default size:
+Both come from a 1600x900 window, saved at 2000x1125 because omp's browser captures at 1.25x: `docs/screenshot.png` shows Marathon, `docs/training.png` a Training position whose mark is well apart from the ghost. Setting `neotris.scene.update = () => {}` freezes a moment, such as a Tetris 110 ms after the drop. Play until the board looks good, then save it:
 
 ```js
-await startGame(tab);
+const tab = await openGame({ width: 1600, height: 900 });
+await startGame(tab, 'marathon');
 let s = await autoplay(tab, 60);
 while (s.phase === 'falling' && s.piece.id !== 3) s = await autoplay(tab, 1);
 await stage(tab, null, { ...s.piece, y: 24 });
