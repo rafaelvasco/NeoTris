@@ -23,8 +23,8 @@ It also hides physical controllers from the page: a controller the user is playi
 |---|---|
 | `openGame({ url, width, height, keepSettings, touch })` | Opens the game, 1280x720 by default; `touch: true` emulates a phone |
 | `key(tab, 'j', ms)` | Presses and releases a key; `'Enter'` for start |
-| `startGame(tab)` | Starts from the menu and waits until play begins |
-| `state(tab)` | Scene, phase, piece, hold, score, level, lines, best, audio state |
+| `startGame(tab, mode)` | Starts from the menu and waits until play begins; `mode` is an id from `src/modes.js`, by default the selected one |
+| `state(tab)` | Scene, phase, mode, piece, hold, score, level, lines, time, rows left, training hint, best, audio state |
 | `waitFor(tab, predicate)` | Polls `state` until the predicate holds |
 | `stage(tab, rows, piece)` | Replaces the board and, optionally, the falling piece |
 | `autoplay(tab, pieces)` | A bot plays that many pieces through the real engine |

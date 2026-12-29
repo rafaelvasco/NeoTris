@@ -13,7 +13,7 @@ Browser Tetris in plain JavaScript on Canvas 2D, Web Audio and the Gamepad API. 
 
 | Command | Use |
 |---|---|
-| `npm test` | Rules and input tests (`node:test`), under a second |
+|`npm test`|Rules, training advice and input tests (`node:test`), under a second|
 |`npm run build`|Production bundle and service worker in `dist/` (ignored by git)|
 | `npm run dev` | Dev server, normally http://localhost:5173/ |
 
@@ -30,13 +30,15 @@ For anything visible or interactive, use the `play-test` skill in `.omp/skills/p
 | `src/main.js` | Boot, frame loop, scene switching, audio unlock |
 | `src/engine/pieces.js` | Piece ids, colors, shapes, SRS kick tables |
 | `src/engine/game.js` | All rules and timing constants: gravity, lock, hold, T-spins, scoring |
+|`src/engine/advisor.js`|Training advice: placement search and board rating|
+|`src/modes.js`|Table of game modes: engine options, song, record, numbers shown|
 |`src/input.js`|Keyboard and gamepad bindings, turned into `held` and `pressed` actions; merges in touch|
 |`src/touch.js`|Pointer events: on-screen buttons, board gestures, menu taps|
 |`src/controls.js`|Placement and drawing of the on-screen buttons|
 | `src/render.js` | View scaling, cached sprites and layers, board and panel drawing |
 | `src/effects.js` | Particles, trails, shake, popups |
-| `src/audio.js` | Synthesized sound effects and the music sequencer |
-| `src/storage.js` | Settings and best score, localStorage key `neotris` |
+|`src/audio.js`|Synthesized sound effects, the songs and their sequencer|
+|`src/storage.js`|Settings and records, localStorage key `neotris`|
 |`public/`|Web app manifest and icons, copied to the site root as they are|
 |`src/sw.js`|Service worker for offline play; `tools/build-sw.js` adds the release's page and asset list after the Vite build|
 | `src/scenes/` | `menu.js` and `play.js`, each with `enter`, `exit`, `update`, `render` |
@@ -49,6 +51,10 @@ Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `sc
 - SRS kick tables are written in the published y-up form and flipped once, by `flip()` in `pieces.js`. Never negate them anywhere else.
 - `pressed` goes to the first slice of a frame only; otherwise one press rotates or drops several times.
 - Lock delay, move resets and T-spin detection share `touched`, `resets`, `lowestY`, `lastWasRotation` and `lastKick`. Change any of them only together with a test.
+- A mode is a row in `src/modes.js`. Scenes and engine read its fields and options; they never compare mode ids.
+- `advisor.js` recognizes a new piece by `game.current` being a new object: the engine must keep moving a piece in place and create one per spawn.
+- The advisor searches one piece deeper per frame and shows nothing until it is done, so frames stay fast and the mark never jumps. Every spot it marks must be reachable with moves, rotations and a hard drop from where the piece is.
+- The published BCTS weights in `advisor.js` alone never go for a Tetris; the added terms were tuned by simulation. After changing any, simulate a few hundred pieces on clean and on messy boards and compare top-outs and Tetrises.
 - `shadowBlur` is too slow per block per frame. Glows are baked into sprites, rebuilt when the scale changes, or `view.layer()`, rebuilt when the window changes.
 - Gesture actions queue up and leave one per poll. They wait while `touch.ready` is false, except hard drops, which are discarded so they cannot hit the next piece.
 - `touch.use()` drops touches in progress when the touchable things change, so call it with the same objects every frame.
@@ -66,7 +72,8 @@ Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `sc
 - Gamepad: D-Pad or left stick to move, D-Pad up or right shoulder to hard drop, West/South to rotate left/right, left shoulder to hold, Start to pause.
 - Touch must work on phones and tablets. The scheme itself was the agent's choice, so it is open to change: buttons for every action plus gestures on the board (drag to move or soft drop, flick down to hard drop, tap to rotate right, swipe up to hold), with the buttons shown only while touch is the last device used.
 - Neon look with glow and particles, sound effects plus an original looping synth track.
-- One mode: endless marathon with a starting level from 1 to 15.
+- Modes: Marathon, Zen, Training, Sprint, Ultra, Dig. Zen never gets faster, has its own calm song in a minor key, and clears the board on a top-out instead of ending. Training marks the best drop or advises holding.
+- Sprint, Ultra and Dig always run at level 1 so that records stay comparable (agent's choice).
 - Nothing of a piece is drawn above the board frame, so a spawning piece shows only its lower row at first.
 
 Changing a binding also means updating the menu legend in `src/scenes/menu.js`, the controls table in `README.md`, and `tests/input.test.js` or `tests/touch.test.js`.

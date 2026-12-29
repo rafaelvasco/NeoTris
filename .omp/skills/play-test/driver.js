@@ -38,6 +38,10 @@ function state(tab) {
     return {
       scene: scene?.constructor.name,
       state: scene?.state,
+      mode: settings?.mode,
+      time: game?.time,
+      left: game?.left,
+      hint: scene?.advisor?.hint ?? null,
       phase: game?.phase,
       piece: game?.current && { ...game.current },
       hold: game?.hold,
@@ -61,7 +65,9 @@ async function waitFor(tab, predicate, ms = 5000) {
   throw new Error(`waitFor timed out at ${JSON.stringify(current)}`);
 }
 
-async function startGame(tab) {
+// mode: an id from src/modes.js; without it the mode selected in the menu.
+async function startGame(tab, mode = null) {
+  if (mode) await inPage(tab, (mode) => { window.neotris.settings.mode = mode; }, mode);
   await key(tab, 'Enter');
   return waitFor(tab, (s) => s.state === 'playing');
 }

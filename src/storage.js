@@ -1,8 +1,13 @@
+import { MODES, modeById } from './modes.js';
+
 const KEY = 'neotris';
 export const MIN_LEVEL = 1;
 export const MAX_LEVEL = 15;
 
-const settings = { best: 0, startLevel: MIN_LEVEL, music: true, sfx: true };
+// Records are 0 until the first one; times are in ms.
+const RECORDS = MODES.filter((mode) => mode.record).map((mode) => mode.record.key);
+const settings = { mode: MODES[0].id, startLevel: MIN_LEVEL, music: true, sfx: true };
+for (const key of RECORDS) settings[key] = 0;
 
 // Returns the live settings object; save() updates it in place.
 export function load() {
@@ -12,7 +17,10 @@ export function load() {
   } catch {
     // Storage blocked or corrupt: play with the defaults.
   }
-  if (Number.isFinite(stored?.best)) settings.best = Math.max(0, Math.floor(stored.best));
+  for (const key of RECORDS) {
+    if (Number.isFinite(stored?.[key])) settings[key] = Math.max(0, Math.floor(stored[key]));
+  }
+  if (modeById(stored?.mode)) settings.mode = stored.mode;
   if (Number.isFinite(stored?.startLevel)) {
     settings.startLevel = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, Math.floor(stored.startLevel)));
   }

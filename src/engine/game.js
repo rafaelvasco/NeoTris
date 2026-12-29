@@ -1,4 +1,4 @@
-import { I, L, O, T, SHAPES, kicks } from './pieces.js';
+import { GARBAGE, I, L, O, T, SHAPES, kicks } from './pieces.js';
 
 export const COLS = 10;
 export const ROWS = 40;
@@ -34,9 +34,24 @@ const gravityMs = (level) => {
 };
 
 export class Game {
-  constructor({ startLevel = 1, rng = Math.random } = {}) {
+  // fixedLevel: the level never rises.
+  // endless: topping out clears the board instead of ending the game.
+  // goalLines, garbageRows, timeLimit (ms): the game ends once these lines or garbage rows are
+  // cleared, or the time is up; 0 for no such goal.
+  constructor({
+    startLevel = 1, fixedLevel = false, endless = false,
+    goalLines = 0, garbageRows = 0, timeLimit = 0, rng = Math.random,
+  } = {}) {
     this.rng = rng;
     this.startLevel = startLevel;
+    this.fixedLevel = fixedLevel;
+    this.endless = endless;
+    this.goalLines = goalLines;
+    this.garbageLeft = garbageRows;
+    this.hasGoal = goalLines + garbageRows > 0;
+    this.timeLimit = timeLimit;
+    this.time = 0;
+    this.endReason = null;
 
     this.grid = new Uint8Array(COLS * ROWS);
     this.current = null;
@@ -62,7 +77,25 @@ export class Game {
     this.bufferedTurn = 0;
     this.bufferedShift = 0;
 
+    this.addGarbage(garbageRows);
     this.spawn(this.nextPiece());
+  }
+
+  // Lines or garbage rows still to clear.
+  get left() {
+    return this.goalLines ? Math.max(0, this.goalLines - this.lines) : this.garbageLeft;
+  }
+
+  // Fills the bottom rows, each with one gap that is never below the previous one.
+  addGarbage(rows) {
+    let gap = -1;
+    for (let row = ROWS - rows; row < ROWS; row++) {
+      const last = gap;
+      gap = Math.floor(this.rng() * (last < 0 ? COLS : COLS - 1));
+      if (last >= 0 && gap >= last) gap++;
+      this.grid.fill(GARBAGE, row * COLS, (row + 1) * COLS);
+      this.grid[row * COLS + gap] = 0;
+    }
   }
 
   drainEvents() {
@@ -86,8 +119,15 @@ export class Game {
   }
 
   step(dt, { held, pressed }) {
+    if (this.phase === 'over') return;
+    this.time += dt;
+    if (this.timeLimit && this.time >= this.timeLimit) {
+      this.time = this.timeLimit;
+      this.end('time');
+      return;
+    }
     if (this.phase === 'falling') this.stepFalling(dt, held, pressed);
-    else if (this.phase !== 'over') this.stepWaiting(dt, held, pressed);
+    else this.stepWaiting(dt, held, pressed);
   }
 
   stepFalling(dt, held, pressed) {
@@ -185,10 +225,7 @@ export class Game {
     this.lastWasRotation = false;
     this.lastKick = 0;
 
-    if (this.collides(id, 0, this.current.x, SPAWN_Y)) {
-      this.end('blockOut');
-      return;
-    }
+    if (this.collides(id, 0, this.current.x, SPAWN_Y) && this.topOut('blockOut')) return;
     if (this.bufferedHold) {
       this.bufferedHold = false;
       this.swapHold(); // respawns, which applies the remaining buffered actions
@@ -301,10 +338,7 @@ export class Game {
     this.holdUsed = false;
     this.events.push({ type: 'lock', cells });
 
-    if (cells.every((cell) => cell.y < FIRST_VISIBLE_ROW)) {
-      this.end('lockOut');
-      return;
-    }
+    if (cells.every((cell) => cell.y < FIRST_VISIBLE_ROW) && this.topOut('lockOut')) return;
 
     const rows = [];
     for (let row = y; row < Math.min(y + 4, ROWS); row++) {
@@ -313,6 +347,10 @@ export class Game {
     if (rows.length) {
       this.scoreClear(rows, tspin);
       this.clearRows = rows;
+      if (this.hasGoal && !this.left) {
+        this.end('goal');
+        return;
+      }
       this.phase = 'clearing';
       this.phaseTimer = CLEAR_DELAY;
       return;
@@ -353,12 +391,14 @@ export class Game {
     const cells = [];
     for (const y of rows) {
       for (let x = 0; x < COLS; x++) cells.push({ x, y, id: this.grid[y * COLS + x] });
+      if (this.grid.subarray(y * COLS, (y + 1) * COLS).includes(GARBAGE)) this.garbageLeft--;
     }
     this.events.push({
       type: 'clear', rows, cells, lines, tspin, b2b, combo: this.combo, perfect, points,
     });
 
     this.lines += lines;
+    if (this.fixedLevel) return;
     const level = this.startLevel + Math.floor(this.lines / 10);
     if (level > this.level) {
       this.level = level;
@@ -375,8 +415,28 @@ export class Game {
     this.clearRows = [];
   }
 
+  // Returns whether the game is over.
+  topOut(reason) {
+    if (!this.endless) {
+      this.end(reason);
+      return true;
+    }
+    const cells = [];
+    this.grid.forEach((id, i) => {
+      if (id) cells.push({ x: i % COLS, y: Math.floor(i / COLS), id });
+    });
+    this.grid.fill(0);
+    this.combo = -1;
+    this.b2b = false;
+    this.events.push({ type: 'wipe', cells });
+    return false;
+  }
+
+  // reason: 'blockOut' or 'lockOut' for topping out, 'goal' or 'time' for reaching the end.
   end(reason) {
+    this.removeRows(); // no time left to show them clearing
     this.phase = 'over';
+    this.endReason = reason;
     this.events.push({ type: 'gameOver', reason });
   }
 }

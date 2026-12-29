@@ -10,12 +10,27 @@ A neon Tetris for the browser with modern rules, played with a keyboard, a gamep
 
 - Modern rules: SRS wall kicks, 7-bag randomizer, hold, ghost piece and a five-piece preview
 - T-spins, back-to-back, combo and perfect clear scoring
-- Endless marathon with a selectable starting level from 1 to 15
+- Six modes, from an endless marathon to training with the best play marked on the board
 - Keyboard, gamepad and touch support, with layouts for phones and tablets in portrait and landscape
 - Installable to the home screen, where it runs without the browser's bars
 - Works offline after the first visit
-- Sound effects and an original music track, both synthesized with Web Audio
-- Best score and settings saved in the browser
+- Sound effects and two original music tracks, all synthesized with Web Audio
+- Records and settings saved in the browser
+
+## Modes
+
+| Mode | Goal | Speed |
+|---|---|---|
+| Marathon | Score as much as you can until the board fills up | Rises every 10 lines |
+| Zen | None: a full board is cleared and play goes on, to a calmer song | Stays at the chosen level |
+| Training | Follow the marked spot, or hold when the hold panel lights up | Stays at the chosen level |
+| Sprint | Clear 40 lines as fast as you can | Level 1 |
+| Ultra | Score as much as you can in two minutes | Level 1 |
+| Dig | Clear 10 rows of garbage as fast as you can | Level 1 |
+
+Marathon, Zen and Training start at any level from 1 to 15. Marathon and Ultra keep your best score, Sprint and Dig your best time.
+
+Training looks three pieces ahead and prefers building up to a Tetris. Its advice is a strong play, not always the best possible one: it does not suggest T-spins or sliding pieces under others.
 
 ## Controls
 
@@ -29,7 +44,7 @@ A neon Tetris for the browser with modern rules, played with a keyboard, a gamep
 | Hold | `W` | Left shoulder (LB / L1) | Swipe up |
 | Start / pause | `Enter` | Start | Button only |
 
-On a touch screen every action also has an on-screen button. The buttons appear when you touch the screen and disappear when you use a keyboard or gamepad. Menu entries are tapped directly; tap left or right of the level number to change it.
+On a touch screen every action also has an on-screen button. The buttons appear when you touch the screen and disappear when you use a keyboard or gamepad. Menu entries are tapped directly; tap left or right of the mode or the level number to change it.
 
 In menus, `W` / `S` or the D-Pad selects, `A` / `D` or D-Pad left / right changes a value, and `L` or A / ✕ confirms.
 
@@ -56,7 +71,7 @@ Then open the URL Vite prints.
 | `npm run dev` | Start the development server |
 | `npm run build` | Build for production into `dist` |
 | `npm run preview` | Serve the production build locally |
-| `npm test` | Run the game rules, input and touch tests |
+| `npm test` | Run the game rules, training, input and touch tests |
 
 ## License
 

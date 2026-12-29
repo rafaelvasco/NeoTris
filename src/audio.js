@@ -9,23 +9,42 @@ const LOOKAHEAD = 0.1;
 const C5 = 72, E5 = 76, G5 = 79, C6 = 84, E6 = 88;
 const freq = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
-// One [root, third, fifth] triad per bar.
-const CHORDS = (() => {
-  const minor = (root) => [root, root + 3, root + 7];
-  const major = (root) => [root, root + 4, root + 7];
-  const loop = [minor(57), major(53), major(60), major(55)];
-  return [...loop, ...loop, ...loop, minor(50), major(53), major(55), major(52)];
-})();
-const STEPS = CHORDS.length * 16;
+const minor = (root) => [root, root + 3, root + 7];
+const major = (root) => [root, root + 4, root + 7];
 const ARPEGGIO = [0, 1, 2, 3, 2, 1, 2, 3]; // 3 = root an octave up
-
-// Eighth notes from bar 5; "_" sustains the previous note.
 const LEAD_START = 4 * 16;
-const LEAD = parseLead(`
-  69 _ 72 _ 76 _ 74 72 | 77 _ 76 72 _ _ 69 _ | 67 _ 72 _ 76 _ 79 76 | 74 _ _ 71 74 _ _ _ |
-  81 _ 79 76 _ _ 72 76 | 77 _ 76 _ 72 _ 69 72 | 76 _ 74 72 _ _ 67 _ | 71 _ 74 _ 79 _ _ _
-`);
 const DRUMS_FULL_FROM = 4 * 16;
+
+// chords  one [root, third, fifth] triad per bar
+// lead    eighth notes from bar 5; "_" sustains the previous note
+// play    name of the Audio method that schedules a sixteenth step
+const NEON_LOOP = [minor(57), major(53), major(60), major(55)];
+const CALM_LOOP = [minor(50), major(46), major(53), major(48)];
+const SONGS = {
+  neon: {
+    bpm: (level) => 120 + 2 * (Math.min(level, 20) - 1),
+    chords: [
+      ...NEON_LOOP, ...NEON_LOOP, ...NEON_LOOP, minor(50), major(53), major(55), major(52),
+    ],
+    lead: parseLead(`
+      69 _ 72 _ 76 _ 74 72 | 77 _ 76 72 _ _ 69 _ | 67 _ 72 _ 76 _ 79 76 | 74 _ _ 71 74 _ _ _ |
+      81 _ 79 76 _ _ 72 76 | 77 _ 76 _ 72 _ 69 72 | 76 _ 74 72 _ _ 67 _ | 71 _ 74 _ 79 _ _ _
+    `),
+    play: 'playNeon',
+  },
+  calm: { // D minor
+    bpm: () => 76,
+    chords: [
+      ...CALM_LOOP, ...CALM_LOOP, minor(55), minor(50), major(46), major(48),
+      major(46), major(53), minor(55), minor(57),
+    ],
+    lead: parseLead(`
+      69 _ _ _ 74 _ 72 _ | 70 _ _ _ _ _ 69 _ | 69 _ _ _ 72 _ 69 _ | 67 _ _ _ _ _ _ _ |
+      70 _ _ _ 74 _ 72 _ | 69 _ _ _ _ _ 65 _ | 65 _ 67 _ 70 _ 69 _ | 67 _ _ _ 64 _ _ _
+    `),
+    play: 'playCalm',
+  },
+};
 
 function parseLead(source) {
   const notes = [];
@@ -50,7 +69,7 @@ export class Audio {
     this.timer = 0;
     this.step = 0;
     this.nextTime = 0;
-    this.setLevel(1);
+    this.setSong('neon', 1);
   }
 
   get running() {
@@ -105,9 +124,13 @@ export class Audio {
     if (this.ctx) this.sfx.gain.value = on ? SFX_GAIN : 0;
   }
 
+  setSong(name, level) {
+    this.song = SONGS[name];
+    this.setLevel(level);
+  }
+
   setLevel(level) {
-    const bpm = 120 + 2 * (Math.min(level, 20) - 1);
-    this.stepLength = 60 / bpm / 4;
+    this.stepLength = 60 / this.song.bpm(level) / 4;
   }
 
   startMusic({ rewind = false } = {}) {
@@ -132,16 +155,41 @@ export class Audio {
     const now = this.ctx.currentTime;
     if (this.nextTime < now) this.nextTime = now + 0.02;
     while (this.nextTime < now + LOOKAHEAD) {
-      if (this.musicOn) this.scheduleStep(this.step, this.nextTime);
+      if (this.musicOn) this[this.song.play](this.step, this.nextTime);
       this.nextTime += this.stepLength;
-      this.step = (this.step + 1) % STEPS;
+      this.step = (this.step + 1) % (this.song.chords.length * 16);
     }
   }
 
-  scheduleStep(step, t) {
+  playCalm(step, t) {
     const out = this.musicFade;
     const beat = step % 16;
-    const chord = CHORDS[step >> 4];
+    const chord = this.song.chords[step >> 4];
+    const bar = 16 * this.stepLength;
+
+    if (beat === 0) {
+      for (const note of chord) {
+        this.tone(out, 'triangle', freq(note + 12), t, bar * 1.2, 0.08, { attack: 0.7, hold: bar * 0.5 });
+      }
+    }
+    if (beat % 8 === 0) {
+      this.tone(this.bass, 'triangle', freq(chord[0] - 12), t, bar * 0.48, 0.38, { attack: 0.03 });
+    }
+    if (beat % 2) return;
+    const tone = ARPEGGIO[step / 2 % 8];
+    const arp = tone === 3 ? chord[0] + 12 : chord[tone];
+    this.tone(out, 'sine', freq(arp + 12), t, this.stepLength * 6, 0.13, { attack: 0.02 });
+    const lead = this.song.lead[(step - LEAD_START) / 2];
+    if (lead) {
+      const length = lead.length * 2 * this.stepLength;
+      this.tone(out, 'triangle', freq(lead.midi), t, length * 1.3, 0.25, { attack: 0.05, hold: length * 0.3 });
+    }
+  }
+
+  playNeon(step, t) {
+    const out = this.musicFade;
+    const beat = step % 16;
+    const chord = this.song.chords[step >> 4];
 
     const tone = ARPEGGIO[step % 8];
     const arp = tone === 3 ? chord[0] + 12 : chord[tone];
@@ -149,7 +197,7 @@ export class Audio {
 
     if (beat % 2 === 0) {
       this.tone(this.bass, 'sawtooth', freq(chord[0] - 12), t, this.stepLength * 1.8, 0.55);
-      const lead = LEAD[(step - LEAD_START) / 2];
+      const lead = this.song.lead[(step - LEAD_START) / 2];
       if (lead) this.tone(out, 'triangle', freq(lead.midi), t, lead.length * 2 * this.stepLength, 0.5);
     }
     if (beat % 4 === 0) this.tone(out, 'sine', 120, t, 0.14, 0.9, { to: 45 });
@@ -187,17 +235,19 @@ export class Audio {
         return arpeggio('sawtooth', [C5, E5, G5, C6, E6], 0.08, 0.22, { detune: 8 });
       case 'levelUp': return arpeggio('square', [G5, C6, E6], 0.09, 0.2);
       case 'gameOver': return this.tone(out, 'sawtooth', 440, t, 0.9, 0.4, { to: 55 });
+      case 'finish': return arpeggio('square', [C5, G5, C6, E6, C6, E6], 0.11, 0.2);
+      case 'wipe': return this.tone(out, 'sine', 330, t, 0.7, 0.5, { to: 110 });
       case 'ui': return this.tone(out, 'square', 660, t, 0.04, 0.2);
     }
   }
 
-  tone(out, type, frequency, t, duration, peak, { to = 0, detune = 0 } = {}) {
+  tone(out, type, frequency, t, duration, peak, { to = 0, detune = 0, attack, hold } = {}) {
     const osc = this.ctx.createOscillator();
     osc.type = type;
     osc.frequency.setValueAtTime(frequency, t);
     if (to) osc.frequency.exponentialRampToValueAtTime(to, t + duration);
     osc.detune.value = detune;
-    osc.connect(this.envelope(out, t, duration, peak));
+    osc.connect(this.envelope(out, t, duration, peak, attack, hold));
     osc.start(t);
     osc.stop(t + duration);
   }
@@ -210,10 +260,11 @@ export class Audio {
     source.stop(t + duration);
   }
 
-  envelope(out, t, duration, peak) {
+  envelope(out, t, duration, peak, attack = ATTACK, hold = 0) {
     const node = this.ctx.createGain();
     node.gain.setValueAtTime(SILENCE, t);
-    node.gain.linearRampToValueAtTime(peak, t + ATTACK);
+    node.gain.linearRampToValueAtTime(peak, t + attack);
+    if (hold) node.gain.setValueAtTime(peak, t + attack + hold);
     node.gain.exponentialRampToValueAtTime(SILENCE, t + duration);
     node.connect(out);
     return node;

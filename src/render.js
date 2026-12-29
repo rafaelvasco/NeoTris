@@ -1,5 +1,5 @@
 import { drawButton, drawPressed, layoutButtons } from './controls.js';
-import { COLORS, SHAPES } from './engine/pieces.js';
+import { COLORS, GARBAGE, SHAPES } from './engine/pieces.js';
 import {
   COLS, ROWS, FIRST_VISIBLE_ROW, CLEAR_DELAY, LOCK_DELAY, PREVIEW,
 } from './engine/game.js';
@@ -18,16 +18,27 @@ export const BOARD_H = (ROWS - FIRST_VISIBLE_ROW) * CELL;
 export const CYAN = '#22e6ff';
 export const MAGENTA = '#ff3bd4';
 export const DIM = '#8b93b8';
+export const YELLOW = '#ffd92e';
 
 const FONT = '"Avenir Next","Segoe UI",system-ui,sans-serif';
 const NUMBER = new Intl.NumberFormat('en-US');
 export const formatNumber = (n) => NUMBER.format(n);
 
+// 83450 ms -> 1:23, or 1:23.45 with hundredths.
+export function formatTime(ms, hundredths = false) {
+  const seconds = Math.floor(ms / 1000);
+  const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return hundredths ? `${text}.${String(Math.floor(ms / 10) % 100).padStart(2, '0')}` : text;
+}
+
+export function formatRecord({ timed }, value) {
+  if (!value) return '–';
+  return timed ? formatTime(value, true) : formatNumber(value);
+}
+
 export const cellX = (col) => BOARD_X + col * CELL;
 export const cellY = (row) => BOARD_Y + (row - FIRST_VISIBLE_ROW) * CELL;
 
-const GRAY = COLORS.length; // extra sprite for the game-over board
-const SPRITE_COLORS = [...COLORS, '#5b6078'];
 const GLOW_PAD = 14;
 
 const LANDSCAPE = { x: 0, y: 0, w: WIDTH, h: HEIGHT, panelW: 128, panelGap: 16, preview: 24 };
@@ -43,7 +54,6 @@ const HOLD_H = 112;
 const NEXT_H = 432;
 const STATS_Y = 200;
 const STAT_H = 76;
-const STATS = ['SCORE', 'BEST', 'LEVEL', 'LINES'];
 
 // Bounding box of each piece in spawn rotation, for centering previews.
 const BOUNDS = SHAPES.map((rotations) => {
@@ -161,8 +171,8 @@ export class View {
     this.layers.clear();
     if (scale === this.scale) return;
     this.scale = scale;
-    this.glows = SPRITE_COLORS.map((color) => color && this.sprite(color, drawGlow));
-    this.bodies = SPRITE_COLORS.map((color) => color && this.sprite(color, drawBody));
+    this.glows = COLORS.map((color) => color && this.sprite(color, drawGlow));
+    this.bodies = COLORS.map((color) => color && this.sprite(color, drawBody));
   }
 
   // cssScale: CSS pixels per virtual pixel.
@@ -225,6 +235,7 @@ export class View {
 
   // Paints the full-window background and leaves the virtual transform active.
   begin(time) {
+    this.pulse = 0.5 + 0.5 * Math.sin(time / 170); // for things that ask for attention
     const { ctx, horizon } = this;
     const { width: w, height: h } = this.canvas;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -294,7 +305,7 @@ export class View {
         const gray = row >= ROWS - grayRows;
         for (let col = 0; col < COLS; col++) {
           const id = grid[row * COLS + col];
-          if (id) this.stamp(sprites[gray ? GRAY : id], cellX(col), cellY(row), CELL);
+          if (id) this.stamp(sprites[gray ? GARBAGE : id], cellX(col), cellY(row), CELL);
         }
       }
     }
@@ -311,6 +322,42 @@ export class View {
     for (const row of clearRows) {
       ctx.fillRect(BOARD_X + (BOARD_W - w) / 2, cellY(row) + (CELL - h) / 2, w, h);
     }
+    ctx.globalAlpha = 1;
+  }
+
+  // Marks the advised spot: filled and edged in white, unlike the ghost.
+  drawTarget(id, { rot, x, y }) {
+    const { ctx, pulse } = this;
+    ctx.beginPath();
+    for (const [cx, cy] of SHAPES[id][rot]) {
+      ctx.roundRect(cellX(x + cx) + 2, cellY(y + cy) + 2, CELL - 4, CELL - 4, 4);
+    }
+    ctx.globalAlpha = 0.25 + 0.25 * pulse;
+    ctx.fillStyle = COLORS[id];
+    ctx.fill();
+    ctx.globalAlpha = 0.6 + 0.4 * pulse;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // Advice to hold: a word on the board, to be drawn below the pieces, and a frame on the panel.
+  drawHoldWord() {
+    const { ctx, pulse } = this;
+    ctx.globalAlpha = 0.5 + 0.5 * pulse;
+    drawText(ctx, 'HOLD', CENTER_X, BOARD_Y + 170, 44, { color: YELLOW, weight: 800 });
+    ctx.globalAlpha = 1;
+  }
+
+  drawHoldFrame() {
+    const { ctx, pulse, side } = this;
+    ctx.globalAlpha = 0.5 + 0.5 * pulse;
+    ctx.beginPath();
+    ctx.roundRect(side.left, BOARD_Y, side.w, HOLD_H, 8);
+    ctx.strokeStyle = YELLOW;
+    ctx.lineWidth = 4;
+    ctx.stroke();
     ctx.globalAlpha = 1;
   }
 
@@ -342,18 +389,20 @@ export class View {
     }
   }
 
-  drawSidePanels(game, best, showPieces) {
+  // stats: [label, value] pairs, top to bottom.
+  drawSidePanels(game, stats, showPieces) {
     const { ctx, side } = this;
     const leftX = side.left + side.w / 2;
     const rightX = side.right + side.w / 2;
+    const labels = stats.map(([label]) => label);
     this.layer(
-      'panels', side.left - 2, BOARD_Y - 2, side.right + side.w - side.left + 4, BOARD_H,
-      (layer) => drawPanels(layer, side),
+      `panels ${labels}`,
+      side.left - 2, BOARD_Y - 2, side.right + side.w - side.left + 4, BOARD_H,
+      (layer) => drawPanels(layer, side, labels),
     );
 
-    const values = [game.score, best, game.level, game.lines];
-    values.forEach((value, i) => {
-      drawText(ctx, formatNumber(value), leftX, STATS_Y + i * STAT_H + 42, 24, {
+    stats.forEach(([, value], i) => {
+      drawText(ctx, value, leftX, STATS_Y + i * STAT_H + 42, 24, {
         weight: 700, maxWidth: side.w - 16,
       });
     });
@@ -443,13 +492,13 @@ function drawFrame(ctx, scale) {
   }
 }
 
-function drawPanels(ctx, { left, right, w }) {
+function drawPanels(ctx, { left, right, w }, stats) {
   const label = (str, x, y) => drawText(ctx, str, x + w / 2, y, 13, { color: DIM, weight: 700 });
   drawPanel(ctx, left, BOARD_Y, w, HOLD_H);
   label('HOLD', left, BOARD_Y + 18);
   drawPanel(ctx, right, BOARD_Y, w, NEXT_H);
   label('NEXT', right, BOARD_Y + 18);
-  STATS.forEach((name, i) => {
+  stats.forEach((name, i) => {
     const y = STATS_Y + i * STAT_H;
     drawPanel(ctx, left, y, w, STAT_H - 12);
     label(name, left, y + 17);

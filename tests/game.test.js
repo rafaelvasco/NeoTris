@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, ENTRY_DELAY, CLEAR_DELAY } from '../src/engine/game.js';
-import { I, O, T } from '../src/engine/pieces.js';
+import { GARBAGE, I, O, T } from '../src/engine/pieces.js';
 
 function seeded(seed = 1) {
   return () => {
@@ -216,4 +216,104 @@ test('between pieces hard drop is ignored and rotation is buffered', () => {
   assert.equal(game.phase, 'falling');
   assert.equal(game.current.rot, 1);
   assert.ok(game.current.y < 20);
+});
+
+test('a fixed level survives any number of lines', () => {
+  const game = newGame({ startLevel: 5, fixedLevel: true });
+  game.lines = 38;
+  setupTetris(game);
+  step(game, 1, { press: ['hardDrop'] });
+  assert.equal(game.lines, 42);
+  assert.equal(game.level, 5);
+  assert.equal(eventOf(game, 'levelUp'), undefined);
+});
+
+test('an endless game clears the board when the next piece has no room', () => {
+  const game = newGame({ endless: true });
+  step(game, 1, { press: ['hardDrop'] });
+  const { score } = game;
+  fillRow(game, 19, 0);
+  run(game, ENTRY_DELAY);
+  assert.equal(game.phase, 'falling');
+  assert.ok(game.grid.every((cell) => cell === 0));
+  assert.equal(game.score, score);
+  assert.equal(eventOf(game, 'wipe').cells.length, 13);
+});
+
+test('an endless game clears the board when a piece locks above it', () => {
+  const game = newGame({ endless: true });
+  fillRow(game, 20, 0);
+  game.current = { id: O, rot: 0, x: 4, y: 18 };
+  step(game, 1, { press: ['hardDrop'] });
+  assert.ok(game.grid.every((cell) => cell === 0));
+  run(game, ENTRY_DELAY);
+  assert.equal(game.phase, 'falling');
+});
+
+test('reaching the line goal ends the game at once', () => {
+  const game = newGame({ goalLines: 40 });
+  game.lines = 35;
+  setupTetris(game);
+  step(game, 1, { press: ['hardDrop'] });
+  assert.equal(game.left, 1);
+  assert.equal(game.phase, 'clearing');
+  run(game, CLEAR_DELAY);
+  setupTetris(game);
+  step(game, 1, { press: ['hardDrop'] });
+  assert.equal(game.left, 0);
+  assert.equal(game.phase, 'over');
+  assert.equal(game.endReason, 'goal');
+  assert.equal(game.grid.filter(Boolean).length, 1, 'the cleared rows are gone');
+  const { time } = game;
+  run(game, 100);
+  assert.equal(game.time, time);
+});
+
+test('the time limit ends the game, even between pieces', () => {
+  for (const press of [[], ['hardDrop']]) {
+    const game = newGame({ timeLimit: 1000 });
+    run(game, 990);
+    step(game, 1, { press });
+    run(game, 8);
+    assert.notEqual(game.phase, 'over');
+    run(game, 1);
+    assert.equal(game.phase, 'over');
+    assert.equal(game.endReason, 'time');
+    assert.equal(game.time, 1000);
+  }
+});
+
+test('garbage rows have one gap each, never below the previous one', () => {
+  for (let seed = 1; seed <= 50; seed++) {
+    const game = new Game({ garbageRows: 10, rng: seeded(seed) });
+    assert.ok(game.grid.subarray(0, 300).every((cell) => cell === 0));
+    let last = -1;
+    for (let row = 30; row < 40; row++) {
+      const cells = [...game.grid.subarray(row * 10, row * 10 + 10)];
+      assert.equal(cells.filter((cell) => cell === GARBAGE).length, 9);
+      const gap = cells.indexOf(0);
+      assert.notEqual(gap, last);
+      last = gap;
+    }
+  }
+});
+
+test('only garbage rows count toward digging out', () => {
+  const game = newGame({ garbageRows: 1 });
+  game.grid.fill(0);
+  for (let row = 36; row < 39; row++) fillRow(game, row, 9);
+  game.current = { id: I, rot: 1, x: 7, y: 20 };
+  game.grid.fill(GARBAGE, 390, 400);
+  game.grid[391] = 0; // the garbage row keeps a gap the piece does not reach
+  step(game, 1, { press: ['hardDrop'] });
+  assert.equal(game.lines, 3);
+  assert.equal(game.left, 1);
+  run(game, CLEAR_DELAY);
+
+  game.grid.fill(0);
+  game.grid.fill(GARBAGE, 390, 399);
+  game.current = { id: I, rot: 1, x: 7, y: 20 };
+  step(game, 1, { press: ['hardDrop'] });
+  assert.equal(game.left, 0);
+  assert.equal(game.endReason, 'goal');
 });

@@ -1,14 +1,15 @@
 import { COLORS } from '../engine/pieces.js';
+import { MODES, modeById } from '../modes.js';
 import { MAX_LEVEL, MIN_LEVEL, save } from '../storage.js';
 import {
   CENTER_X, CYAN, DIM, HEIGHT, MAGENTA, WIDTH,
-  drawItems, drawPanel, drawText, formatNumber, itemAt,
+  drawItems, drawPanel, drawText, formatRecord, itemAt,
 } from '../render.js';
 
 const TITLE = 'NEOTRIS';
-const START = 0, LEVEL = 1, MUSIC = 2, SOUND = 3;
-const ITEM_COUNT = 4;
-const ITEMS = { x: CENTER_X, y: 316, gap: 74, size: 28 }; // rows tall enough for a finger
+const START = 0, MODE = 1, LEVEL = 2, MUSIC = 3, SOUND = 4;
+const ITEM_COUNT = 5;
+const ITEMS = { x: CENTER_X, y: 300, gap: 64, size: 28 }; // rows tall enough for a finger
 
 const LEGEND_Y = 290;
 const PORTRAIT_LEGEND_Y = 592;
@@ -84,8 +85,9 @@ export class MenuScene {
     if (tapped >= 0) {
       this.selected = tapped;
       if (tapped === START) return this.start();
-      // The level has an arrow on each side; the other entries only flip.
-      return this.change(tapped === LEVEL && touch.tap.x < ITEMS.x ? -1 : 1);
+      // The mode and level have an arrow on each side; the other entries only flip.
+      const back = (tapped === MODE || tapped === LEVEL) && touch.tap.x < ITEMS.x;
+      return this.change(back ? -1 : 1);
     }
     const move = (pressed.down ? 1 : 0) - (pressed.up ? 1 : 0);
     if (move) {
@@ -108,7 +110,11 @@ export class MenuScene {
   change(delta) {
     const { audio, settings } = this.app;
     if (this.selected === START) return;
-    if (this.selected === LEVEL) {
+    if (this.selected === MODE) {
+      const i = MODES.indexOf(modeById(settings.mode)) + delta;
+      save({ mode: MODES[(i + MODES.length) % MODES.length].id });
+    } else if (this.selected === LEVEL) {
+      if (!modeById(settings.mode).levels) return;
       const startLevel = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, settings.startLevel + delta));
       if (startLevel === settings.startLevel) return;
       save({ startLevel });
@@ -141,10 +147,16 @@ export class MenuScene {
       }
     });
 
-    drawText(ctx, `BEST  ${formatNumber(settings.best)}`, CENTER_X, 232, 22, { weight: 700 });
+    const { hint, levels, name, record } = modeById(settings.mode);
+    drawText(ctx, hint, CENTER_X, record ? 212 : 226, 17, { color: DIM });
+    if (record) {
+      const best = formatRecord(record, settings[record.key]);
+      drawText(ctx, `BEST  ${best}`, CENTER_X, 242, 21, { weight: 700 });
+    }
     drawItems(ctx, [
       'START',
-      `LEVEL  <  ${settings.startLevel}  >`,
+      `<  ${name}  >`,
+      levels ? `LEVEL  <  ${settings.startLevel}  >` : `LEVEL  ${MIN_LEVEL}`,
       `MUSIC  ${settings.music ? 'ON' : 'OFF'}`,
       `SOUND  ${settings.sfx ? 'ON' : 'OFF'}`,
     ], this.selected, ITEMS);

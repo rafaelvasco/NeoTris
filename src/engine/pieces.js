@@ -1,8 +1,10 @@
 // Coordinates: x right, y down. A piece id doubles as its grid cell value (0 = empty).
 export const I = 1, O = 2, T = 3, S = 4, Z = 5, J = 6, L = 7;
 
+export const GARBAGE = 8; // a cell that never was part of a piece
+
 export const COLORS = [
-  null, '#22e6ff', '#ffd92e', '#c44dff', '#3dff7a', '#ff3b5c', '#3d6bff', '#ff9a2e',
+  null, '#22e6ff', '#ffd92e', '#c44dff', '#3dff7a', '#ff3b5c', '#3d6bff', '#ff9a2e', '#5b6078',
 ];
 
 const SPAWN = {

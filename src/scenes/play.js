@@ -1,10 +1,12 @@
+import { Advisor } from '../engine/advisor.js';
 import { FIRST_VISIBLE_ROW, Game, ROWS } from '../engine/game.js';
 import { Effects } from '../effects.js';
-import { save } from '../storage.js';
+import { modeById } from '../modes.js';
+import { MIN_LEVEL, save } from '../storage.js';
 import { NO_BUTTONS } from '../touch.js';
 import {
-  BOARD_H, BOARD_W, BOARD_X, BOARD_Y, CELL, CENTER_X, CYAN, DIM, MAGENTA,
-  drawItems, drawText, formatNumber, itemAt,
+  BOARD_H, BOARD_W, BOARD_X, BOARD_Y, CELL, CENTER_X, CYAN, DIM, MAGENTA, YELLOW,
+  drawItems, drawText, formatNumber, formatRecord, formatTime, itemAt,
 } from '../render.js';
 
 const MAX_SLICE = 1000 / 120;
@@ -21,6 +23,7 @@ const OVER_ITEMS = ['RETRY', 'MAIN MENU'];
 const OVER_LIST = { x: CENTER_X, y: 462, gap: 76, size: 25 };
 const CLEAR_NAMES = [null, 'SINGLE', 'DOUBLE', 'TRIPLE', 'TETRIS'];
 const TSPIN_NAMES = { mini: 'MINI T-SPIN', full: 'T-SPIN' };
+const FINISH_TITLES = { goal: 'FINISHED', time: 'TIME UP' }; // any other end is a top-out
 
 export class PlayScene {
   constructor(app) {
@@ -53,9 +56,13 @@ export class PlayScene {
   }
 
   newGame() {
-    this.game = new Game({ startLevel: this.app.settings.startLevel });
+    const { audio, settings } = this.app;
+    this.mode = modeById(settings.mode);
+    const startLevel = this.mode.levels ? settings.startLevel : MIN_LEVEL;
+    this.game = new Game({ ...this.mode.rules, startLevel });
+    this.advisor = this.mode.advisor ? new Advisor() : null;
     this.effects.clear();
-    this.app.audio.setLevel(this.game.level);
+    audio.setSong(this.mode.song, this.game.level);
     this.newBest = false;
     this.rewindMusic = true;
     this.getReady();
@@ -76,8 +83,9 @@ export class PlayScene {
     this.advanceState(dt, input);
     const { state } = this;
     const { touch } = input;
-    const active = input.lastDevice === 'touch' && (state === 'ready' || state === 'playing');
-    if (active) touch.use(this.app.view.buttons, GESTURE_AREA);
+    const active = state === 'ready' || state === 'playing';
+    if (active) this.advisor?.update(this.game);
+    if (active && input.lastDevice === 'touch') touch.use(this.app.view.buttons, GESTURE_AREA);
     else touch.use(NO_BUTTONS, null);
     touch.ready = state === 'playing' && this.game.phase === 'falling';
   }
@@ -137,9 +145,35 @@ export class PlayScene {
   }
 
   saveBest() {
-    if (this.game.score <= this.app.settings.best) return;
+    const { game, mode: { record } } = this;
+    if (!record) return;
+    const best = this.app.settings[record.key];
+    const value = record.timed ? Math.floor(game.time) : game.score;
+    if (record.timed) {
+      if (game.endReason !== 'goal' || (best && value >= best)) return;
+    } else if (value <= best) return;
     this.newBest = true;
-    save({ best: this.game.score });
+    save({ [record.key]: value });
+  }
+
+  // [label, text] of a number named in the mode table; exact times are for the results.
+  stat(id, exact = false) {
+    const { game, mode: { record } } = this;
+    switch (id) {
+      case 'time': {
+        // A countdown shows the second in progress, so 0:00 appears only at the end.
+        const ms = game.timeLimit
+          ? Math.ceil((game.timeLimit - game.time) / 1000) * 1000
+          : game.time;
+        return ['TIME', formatTime(ms, exact)];
+      }
+      case 'best': {
+        const best = this.app.settings[record.key];
+        return ['BEST', formatRecord(record, record.timed ? best : Math.max(best, game.score))];
+      }
+      default: // score, level, lines, left
+        return [id.toUpperCase(), formatNumber(game[id])];
+    }
   }
 
   handleEvents(events) {
@@ -165,7 +199,7 @@ export class PlayScene {
           if (lines === 4) this.effects.shake(8, 250, true);
           if (b2b) small('BACK-TO-BACK', MAGENTA);
           big(`${tspin ? `${TSPIN_NAMES[tspin]} ` : ''}${CLEAR_NAMES[lines]}`, CYAN);
-          if (combo >= 1) small(`COMBO ${combo}`, '#ffd92e');
+          if (combo >= 1) small(`COMBO ${combo}`, YELLOW);
           if (perfect) big('PERFECT CLEAR', '#3dff7a');
           small(`+${formatNumber(points)}`, '#ffffff');
           break;
@@ -179,8 +213,13 @@ export class PlayScene {
           audio.setLevel(event.level);
           small(`LEVEL ${event.level}`, '#ff9a2e');
           break;
+        case 'wipe':
+          audio.play('wipe');
+          this.effects.burst(event.cells, 2);
+          small('FRESH START', CYAN);
+          break;
         case 'gameOver':
-          this.gameOver();
+          this.gameOver(event.reason);
           break;
         default: // move, hold, lock
           audio.play(event.type);
@@ -189,34 +228,39 @@ export class PlayScene {
     if (popup.length) this.effects.showPopup(popup);
   }
 
-  gameOver() {
+  gameOver(reason) {
     this.state = 'over';
     this.timer = GRAY_MS;
     this.selected = 0;
     this.saveBest();
     this.app.audio.stopMusic();
-    this.app.audio.play('gameOver');
+    this.app.audio.play(reason in FINISH_TITLES ? 'finish' : 'gameOver');
   }
 
   render() {
-    const { ctx, input, settings, view } = this.app;
-    const { effects, game, state } = this;
+    const { ctx, input, view } = this.app;
+    const { effects, game, mode, state } = this;
     const paused = state === 'paused';
+    const hint = paused || game.phase !== 'falling' ? null : this.advisor?.hint;
 
     ctx.save();
     effects.applyShake(ctx);
     view.drawBoardFrame();
     if (!paused) {
-      const gray = state === 'over' ? Math.floor((1 - this.timer / GRAY_MS) * VISIBLE_ROWS) : 0;
+      const lost = state === 'over' && !(game.endReason in FINISH_TITLES);
+      const gray = lost ? Math.floor((1 - this.timer / GRAY_MS) * VISIBLE_ROWS) : 0;
       ctx.save();
       view.clipToBoard();
+      if (hint?.hold) view.drawHoldWord();
       view.drawStack(game, gray);
+      if (hint && !hint.hold) view.drawTarget(game.current.id, hint);
       if (game.phase === 'falling') view.drawActivePiece(game);
       ctx.restore();
       effects.render(ctx);
     }
     ctx.restore();
-    view.drawSidePanels(game, Math.max(settings.best, game.score), !paused);
+    view.drawSidePanels(game, mode.panels.map((id) => this.stat(id)), !paused);
+    if (hint?.hold) view.drawHoldFrame();
     if (input.touch.buttons === view.buttons) view.drawButtons(input.touch);
 
     if (state === 'ready') {
@@ -239,18 +283,21 @@ export class PlayScene {
 
   renderOver() {
     const { ctx, view } = this.app;
-    const { game } = this;
     view.dimBoard(0.86);
-    drawText(ctx, 'GAME OVER', CENTER_X, 170, 44, { color: MAGENTA, weight: 800, glow: 22 });
+    const title = FINISH_TITLES[this.game.endReason];
+    drawText(ctx, title ?? 'GAME OVER', CENTER_X, 170, 44, {
+      color: title ? CYAN : MAGENTA, weight: 800, glow: 22,
+    });
     if (this.newBest) {
-      drawText(ctx, 'NEW BEST!', CENTER_X, 222, 24, { color: '#ffd92e', weight: 800, glow: 14 });
+      drawText(ctx, 'NEW BEST!', CENTER_X, 222, 24, { color: YELLOW, weight: 800, glow: 14 });
     }
-    drawText(ctx, 'SCORE', CENTER_X, 268, 15, { color: DIM, weight: 700 });
-    drawText(ctx, formatNumber(game.score), CENTER_X, 302, 40, { weight: 800, maxWidth: BOARD_W - 40 });
-    [['LEVEL', game.level], ['LINES', game.lines]].forEach(([label, value], i) => {
+    const [main, ...others] = this.mode.results.map((id) => this.stat(id, true));
+    drawText(ctx, main[0], CENTER_X, 268, 15, { color: DIM, weight: 700 });
+    drawText(ctx, main[1], CENTER_X, 302, 40, { weight: 800, maxWidth: BOARD_W - 40 });
+    others.forEach(([label, value], i) => {
       const x = CENTER_X + (i ? 70 : -70);
       drawText(ctx, label, x, 354, 15, { color: DIM, weight: 700 });
-      drawText(ctx, formatNumber(value), x, 382, 26, { weight: 700 });
+      drawText(ctx, value, x, 382, 26, { weight: 700, maxWidth: 130 });
     });
     drawItems(ctx, OVER_ITEMS, this.selected, OVER_LIST);
     this.renderPrompts('retry');
