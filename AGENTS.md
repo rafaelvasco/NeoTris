@@ -68,7 +68,7 @@ Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `sc
 
 ## Decisions made by the user
 
-- Keyboard: `A`/`D` move, `S` soft drop, `J` hard drop, `K`/`L` rotate left/right, `W` hold, `Enter` start and pause.
+- Keyboard: `A`/`D` move, `S` soft drop, `J` hard drop, `K`/`L` rotate left/right, `W` hold, `Enter` start and pause. `J` confirms in menus.
 - Gamepad: D-Pad or left stick to move, D-Pad up or right shoulder to hard drop, West/South to rotate left/right, left shoulder to hold, Start to pause.
 - Touch must work on phones and tablets. The scheme itself was the agent's choice, so it is open to change: buttons for every action plus gestures on the board (drag to move or soft drop, flick down to hard drop, tap to rotate right, swipe up to hold), with the buttons shown only while touch is the last device used.
 - Neon look with glow and particles, sound effects plus an original looping synth track.

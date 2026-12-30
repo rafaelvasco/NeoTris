@@ -49,7 +49,7 @@ const LEGENDS = {
   touch: ['TOUCH THE BOARD', CYAN, TOUCH_LEGEND],
 };
 const PROMPTS = {
-  keyboard: 'W / S  select      A / D  change      L  confirm      Enter  play',
+  keyboard: 'W / S  select      A / D  change      J  confirm      Enter  play',
   gamepad: 'D-Pad  select / change      A / ✕  confirm      Start  play',
 };
 

@@ -5,9 +5,9 @@ const KEYS = {
   KeyD: ['right'],
   KeyS: ['softDrop', 'down'],
   KeyW: ['hold', 'up'],
-  KeyJ: ['hardDrop'],
+  KeyJ: ['hardDrop', 'confirm'],
   KeyK: ['rotateCCW'],
-  KeyL: ['rotateCW', 'confirm'],
+  KeyL: ['rotateCW'],
   Enter: ['start'],
   NumpadEnter: ['start'],
 };

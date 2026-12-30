@@ -316,7 +316,7 @@ export class PlayScene {
     if (input.lastDevice === 'touch') return; // the entries themselves are tapped
     const [select, confirm, start] = input.lastDevice === 'gamepad'
       ? ['D-Pad', 'A / ✕', 'Start']
-      : ['W / S', 'L', 'Enter'];
+      : ['W / S', 'J', 'Enter'];
     drawText(ctx, `${select}  select      ${confirm}  confirm`, CENTER_X, 610, 15, { color: DIM });
     drawText(ctx, `${start}  ${startAction}`, CENTER_X, 636, 15, { color: DIM });
   }

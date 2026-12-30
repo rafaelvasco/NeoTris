@@ -25,9 +25,9 @@ const KEYS = {
   KeyD: ['right'],
   KeyS: ['down', 'softDrop'],
   KeyW: ['hold', 'up'],
-  KeyJ: ['hardDrop'],
+  KeyJ: ['confirm', 'hardDrop'],
   KeyK: ['rotateCCW'],
-  KeyL: ['confirm', 'rotateCW'],
+  KeyL: ['rotateCW'],
   Enter: ['start'],
   NumpadEnter: ['start'],
 };
@@ -84,7 +84,7 @@ test('a tap shorter than a frame still registers once', () => {
   key('keydown', 'KeyJ');
   key('keyup', 'KeyJ');
   input.poll();
-  assert.deepEqual(active(input.pressed), ['hardDrop']);
+  assert.deepEqual(active(input.pressed), ['confirm', 'hardDrop']);
   assert.deepEqual(active(input.held), []);
   input.poll();
   assert.deepEqual(active(input.pressed), []);

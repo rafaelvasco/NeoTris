@@ -48,7 +48,7 @@ Training looks three pieces ahead and prefers building up to a Tetris. Its advic
 
 On a touch screen every action also has an on-screen button. The buttons appear when you touch the screen and disappear when you use a keyboard or gamepad. Menu entries are tapped directly; tap left or right of the mode or the level number to change it.
 
-In menus, `W` / `S` or the D-Pad selects, `A` / `D` or D-Pad left / right changes a value, and `L` or A / ✕ confirms.
+In menus, `W` / `S` or the D-Pad selects, `A` / `D` or D-Pad left / right changes a value, and `J` or A / ✕ confirms.
 
 ## Installing it on a phone
 
