@@ -72,7 +72,7 @@ Each frame: `input.poll()` -> `scene.update(dt, input)` -> `view.begin()` -> `sc
 - Gamepad: D-Pad or left stick to move, D-Pad up or right shoulder to hard drop, West/South to rotate left/right, left shoulder to hold, Start to pause.
 - Touch must work on phones and tablets. The scheme itself was the agent's choice, so it is open to change: buttons for every action plus gestures on the board (drag to move or soft drop, flick down to hard drop, tap to rotate right, swipe up to hold), with the buttons shown only while touch is the last device used.
 - Neon look with glow and particles, sound effects plus an original looping synth track.
-- Modes: Marathon, Zen, Training, Sprint, Ultra, Dig. Zen never gets faster, has its own calm song in a minor key, and clears the board on a top-out instead of ending. Training marks the best drop or advises holding, and gets faster like Marathon.
+- Modes: Marathon, Zen, Training, Sprint, Ultra, Dig. Zen never gets faster, has its own song, calm but happy (major key; the user found the first, minor one depressing), and clears the board on a top-out instead of ending. Training marks the best drop or advises holding, and gets faster like Marathon.
 - Sprint, Ultra and Dig always run at level 1 so that records stay comparable (agent's choice).
 - Nothing of a piece is drawn above the board frame, so a spawning piece shows only its lower row at first.
 

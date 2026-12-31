@@ -19,7 +19,7 @@ const DRUMS_FULL_FROM = 4 * 16;
 // lead    eighth notes from bar 5; "_" sustains the previous note
 // play    name of the Audio method that schedules a sixteenth step
 const NEON_LOOP = [minor(57), major(53), major(60), major(55)];
-const CALM_LOOP = [minor(50), major(46), major(53), major(48)];
+const CALM_LOOP = [major(53), major(46), major(53), major(48)];
 const SONGS = {
   neon: {
     bpm: (level) => 120 + 2 * (Math.min(level, 20) - 1),
@@ -32,15 +32,15 @@ const SONGS = {
     `),
     play: 'playNeon',
   },
-  calm: { // D minor
-    bpm: () => 76,
+  calm: { // F major
+    bpm: () => 84,
     chords: [
-      ...CALM_LOOP, ...CALM_LOOP, minor(55), minor(50), major(46), major(48),
-      major(46), major(53), minor(55), minor(57),
+      ...CALM_LOOP, ...CALM_LOOP, major(46), major(53), minor(55), major(48),
+      major(53), major(48), major(46), major(48),
     ],
     lead: parseLead(`
-      69 _ _ _ 74 _ 72 _ | 70 _ _ _ _ _ 69 _ | 69 _ _ _ 72 _ 69 _ | 67 _ _ _ _ _ _ _ |
-      70 _ _ _ 74 _ 72 _ | 69 _ _ _ _ _ 65 _ | 65 _ 67 _ 70 _ 69 _ | 67 _ _ _ 64 _ _ _
+      69 _ 72 _ 77 _ _ _ | 74 _ 77 _ 74 _ _ _ | 72 _ _ 69 72 _ 74 _ | 72 _ _ _ 67 _ _ _ |
+      70 _ 74 _ 77 _ 74 _ | 72 _ _ _ 69 _ _ _ | 70 _ 69 _ 67 _ 70 _ | 76 _ 74 _ 72 _ _ _
     `),
     play: 'playCalm',
   },
